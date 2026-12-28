@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block title %}{{ c.name }}{% endblock %}{% block body %}
+<a class="btn" id="back" href="/">← Back to companies</a>
+<script>try{const u=sessionStorage.getItem("list");if(u&&u.startsWith("/?"))document.getElementById("back").href=u}catch(e){}</script>
+<div class="head">{% if logo %}<img class="logo big" src="/logo/{{ c.id }}?v={{ logo.hash }}" alt="{{ c.name }} logo" width="72" height="72">{% else %}<span class="logo big" title="No logo found" aria-hidden="true">{{ c.name[:1]|upper }}</span>{% endif %}<h1>{{ c.name }}</h1></div>
+{% if logo %}<div class="dim small">Logo from {{ 'their website' if logo.origin=='website' else 'the Y Combinator directory' }} · <a href="{{ logo.source_url|safe_url }}" rel="noreferrer">source</a></div>{% endif %}<p>{{ c.one_liner or '' }}</p>
+<p class="dim">{% if c.website %}<a href="{{ c.website|safe_url }}" rel="noreferrer">{{ c.domain }}</a> · {% endif %}{% if c.team_range or c.team_size %}{{ c.team_range or c.team_size }} people · {% endif %}{{ c.location or 'location unknown' }}{% if c.industry %} · {{ c.industry }}{% endif %}{% if c.stage %} · {{ c.stage }}{% endif %}</p>
+<form method="post"><select name="status" aria-label="Status">{% for s in statuses %}<option {{ 'selected' if c.status==s }}>{{ s }}</option>{% endfor %}</select>
+<p><textarea name="notes" aria-label="Notes" placeholder="Your notes">{{ c.notes }}</textarea></p><button>Save</button></form>
+{% for k,t in (('fact','Verified facts'),('observation','Observations'),('hypothesis','Hypotheses (not confirmed)'),('proposal','What you could build or offer')) %}{% if findings[k] %}<h2>{{ t }}</h2>
+{% for x in findings[k] %}<div class="row"><strong>{{ x.topic }}</strong>: {{ x.text }}{% if x.quote %}<blockquote>“{{ x.quote }}”</blockquote>{% endif %}{% if x.source_url %}<a class="small" href="{{ x.source_url|safe_url }}" rel="noreferrer">source</a> <span class="dim small">checked {{ x.created_at[:10] }}</span>{% endif %}</div>{% endfor %}{% endif %}{% endfor %}
+{% for k,t in (('person','People'),('email','Email addresses'),('job','Open jobs'),('github','GitHub accounts they link to'),('linkedin','LinkedIn'),('x','X'),('community','Community'),('ats','Job board'),('website_tech','Detected on their website')) %}{% if signals[k] %}<h2>{{ t }}</h2><ul>
+{% for s in signals[k] %}<li>{% if s.value.startswith('https://') %}<a href="{{ s.value }}" rel="noreferrer">{{ s.value }}</a>{% else %}{{ s.value }}{% endif %} <span class="dim">{{ s.detail }}</span> <a class="small" href="{{ s.source_url|safe_url }}" rel="noreferrer">source</a></li>{% endfor %}</ul>{% endif %}{% endfor %}
+{% if c.description %}<h2>Their description</h2><pre>{{ c.description }}</pre>{% endif %}
+<h2>Found in</h2>{% for s in sources %}<div class="row"><a href="{{ s.url|safe_url }}" rel="noreferrer">{{ s.source|source }}</a> <span class="dim small">last seen {{ s.seen_at[:10] }}</span>{% if s.excerpt %}<pre>{{ s.excerpt }}</pre>{% endif %}</div>{% endfor %}
+<h2>Pages read</h2>{% if c.scan_error %}<p>Last scan failed: {{ c.scan_error }}</p>{% endif %}
+{% for p in pages %}<details class="row"><summary>{{ p.kind }}: {{ p.title or p.url }} <span class="dim small">read {{ p.fetched_at[:10] }}</span></summary><a href="{{ p.url|safe_url }}" rel="noreferrer">{{ p.url }}</a><pre>{{ p.text }}</pre></details>{% else %}<p class="dim">Website not read yet.</p>{% endfor %}
+{% endblock %}

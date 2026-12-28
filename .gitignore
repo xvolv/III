@@ -1,0 +1,6 @@
+/.vscode
+/inv.md
+.env
+.env.*
+.vercel
+__pycache__/

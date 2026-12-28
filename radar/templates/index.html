@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% block body %}
+<header class="top"><div class="bar"><div><h1>Company Radar</h1>
+<div class="dim small">{{ stats.total }} companies · {{ stats.hiring or 0 }} hiring · {{ stats.remote or 0 }} mention remote · {{ stats.scanned or 0 }} websites read · {{ stats.studied or 0 }} studied</div></div>
+<form class="f" method="post" action="/add"><input type="search" name="url" required placeholder="Company website, such as ayautomate.com" aria-label="Company website"><button>Add company</button></form>
+</div>
+<form class="f">
+<input type="search" name="q" value="{{ f.q }}" placeholder="Search name, product, industry" aria-label="Search">
+<select name="status" aria-label="Status"><option value="">Any status</option>{% for s in statuses %}<option {{ 'selected' if f.status==s }}>{{ s }}</option>{% endfor %}</select>
+<select name="size" aria-label="Team size"><option value="">Any size</option>{% for s in sizes %}<option {{ 'selected' if f.size==s }}>{{ s }}</option>{% endfor %}</select>
+<select name="source" aria-label="Source"><option value="">Any source</option>{% for s in srcs %}<option {{ 'selected' if f.source==s }} value="{{ s }}">{{ s|source }}</option>{% endfor %}</select>
+{% for k,l in (('hiring','Hiring'),('remote','Remote'),('email','Has email'),('fresh','New today')) %}<label><input type="checkbox" name="{{ k }}" value="1" {{ 'checked' if f[k] }}> {{ l }}</label>{% endfor %}
+<button>Filter</button></form></header>
+{% if bad_url %}<p>That is not a company website. Enter its own domain, not a LinkedIn or GitHub link.</p>{% endif %}
+<div class="dim small">{% if total %}{{ first_row }}–{{ last_row }} of {{ total }} companies{% else %}0 companies{% endif %}</div>
+<div class="grid">{% for c in rows %}<a class="row" href="/company/{{ c.id }}"><span class="head">{% if c.logo %}<img class="logo" src="/logo/{{ c.id }}?v={{ c.logo }}" alt="" width="44" height="44" loading="lazy">{% else %}<span class="logo" title="No logo found" aria-hidden="true">{{ c.name[:1]|upper }}</span>{% endif %}<span><strong>{{ c.name }}</strong><br><span class="dim small">{{ c.domain or 'no website found' }}</span></span></span>
+{{ (c.one_liner or '')|truncate(180) }}<br>
+<span class="tag {{ 'on' if c.status!='new' }}">{{ c.status }}</span>{% if c.hiring %}<span class="tag">hiring</span>{% endif %}{% if c.remote %}<span class="tag">remote</span>{% endif %}{% if c.jobs %}<span class="tag">{{ c.jobs }} jobs</span>{% endif %}
+<span class="dim small">{% if c.team_range or c.team_size %}{{ c.team_range or c.team_size }} people · {% endif %}{% if c.location %}{{ c.location }} · {% endif %}{{ c.found_in|source }}</span></a>
+{% else %}<p>No companies match. Clear a filter, or add the company by its website above.</p>{% endfor %}</div>
+{% if numbers %}<nav class="pager" aria-label="Pages">
+{% for n, url in numbers %}{% if not n %}<span class="gap">…</span>{% elif n==page %}<span class="btn now" aria-current="page">{{ n }}</span>{% else %}<a class="btn num" href="{{ url }}" aria-label="Page {{ n }}">{{ n }}</a>{% endif %}
+{% endfor %}
+</nav>
+<nav class="side" aria-label="Previous and next page">
+{% if prev %}<a class="btn" href="{{ prev }}" rel="prev"><b>←</b>Prev</a>{% else %}<span class="btn off"><b>←</b>Prev</span>{% endif %}
+{% if next %}<a class="btn" href="{{ next }}" rel="next"><b>→</b>Next</a>{% else %}<span class="btn off"><b>→</b>Next</span>{% endif %}
+</nav>{% endif %}
+<script>try{sessionStorage.setItem("list",location.pathname+location.search)}catch(e){}</script>
+{% endblock %}
