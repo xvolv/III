@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block title %}Log in{% endblock %}{% block body %}
+<h1>Company Radar</h1>
+<form class="f" method="post" action="/login"><input type="password" name="password" required autofocus autocomplete="current-password" placeholder="Password" aria-label="Password"><button>Log in</button></form>
+{% if error %}<p>{{ error }}</p>{% endif %}
+{% endblock %}

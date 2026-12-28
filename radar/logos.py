@@ -143,12 +143,13 @@ def from_picture(http, url):
 
 def save(con, cid, origin, result, error=None):
     data, mime, url = result or (None, None, None)
-    if not data and con.execute("SELECT 1 FROM logos WHERE company_id=? AND data IS NOT NULL", (cid,)).fetchone():
-        return  # a failed refresh must not erase a good logo
-    with con:
-        con.execute("""INSERT OR REPLACE INTO logos(company_id,data,mime,hash,origin,source_url,error,fetched_at)
-            VALUES(?,?,?,?,?,?,?,?)""", (cid, data, mime, hashlib.sha256(data).hexdigest()[:16] if data else None,
-                                       origin, url, error, db.now()))
+    keep = "" if data else " WHERE logos.data IS NULL"  # a failed refresh must not erase a good logo
+    con.execute(f"""INSERT INTO logos(company_id,data,mime,hash,origin,source_url,error,fetched_at)
+        VALUES(%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(company_id) DO UPDATE SET data=excluded.data, mime=excluded.mime,
+        hash=excluded.hash, origin=excluded.origin, source_url=excluded.source_url, error=excluded.error,
+        fetched_at=excluded.fetched_at{keep}""",
+                (cid, data, mime, hashlib.sha256(data).hexdigest()[:16] if data else None, origin, db.clean(url),
+                 db.clean(error), db.now()))
 
 
 def batch(con, http, fetcher, jobs, origin, workers):
@@ -168,14 +169,13 @@ def batch(con, http, fetcher, jobs, origin, workers):
 
 
 def drop_generic(con):
-    with con:
-        return con.execute("""UPDATE logos SET data=NULL, mime=NULL, hash=NULL, error='website builder default icon'
-            WHERE origin='website' AND hash IN (SELECT hash FROM logos WHERE origin='website' AND hash IS NOT NULL
-            GROUP BY hash HAVING COUNT(*)>=?)""", (GENERIC_AT,)).rowcount
+    return con.execute("""UPDATE logos SET data=NULL, mime=NULL, hash=NULL, error='website builder default icon'
+        WHERE origin='website' AND hash IN (SELECT hash FROM logos WHERE origin='website' AND hash IS NOT NULL
+        GROUP BY hash HAVING COUNT(*)>=%s)""", (GENERIC_AT,)).rowcount
 
 
 def run(con, limit=10000, domain=None, retry=False, workers=32):
-    only, args = ("AND c.domain=?", [domain]) if domain else ("", [])
+    only, args = ("AND c.domain=%s", [domain]) if domain else ("", [])
     limits = httpx.Limits(max_connections=workers * 4, max_keepalive_connections=workers)
     with httpx.Client(headers={"User-Agent": UA}, follow_redirects=True, limits=limits,
                       timeout=httpx.Timeout(12, pool=None)) as http:
@@ -192,10 +192,10 @@ def run(con, limit=10000, domain=None, retry=False, workers=32):
             jobs = {r["id"]: known[r["external_id"]] for r in missing
                     if known.get(r["external_id"], "").startswith("https://")}
             yc = batch(con, http, from_picture, list(jobs.items()), "yc", workers)
-        untried = "1" if domain else "l.data IS NULL" if retry else "l.data IS NULL AND l.origin IS NOT 'website'"
+        untried = "TRUE" if domain else "l.data IS NULL" if retry else "l.data IS NULL AND l.origin IS DISTINCT FROM 'website'"
         rows = con.execute(f"""SELECT c.id, c.website FROM companies c LEFT JOIN logos l ON l.company_id=c.id
             WHERE c.domain IS NOT NULL AND {untried} AND (l.data IS NULL OR l.origin='website') {only}
-            ORDER BY c.scanned_at IS NULL, c.hiring+c.remote DESC, c.id DESC LIMIT ?""", (*args, limit)).fetchall()
+            ORDER BY c.scanned_at IS NULL, c.hiring+c.remote DESC, c.id DESC LIMIT %s""", (*args, limit)).fetchall()
         site = batch(con, http, from_site, [(r["id"], r["website"]) for r in rows], "website", workers)
         generic = drop_generic(con)
     print(f"logos: {yc} from the YC directory, {site} from {len(rows)} websites ({generic} default icons dropped)")

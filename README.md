@@ -1,7 +1,11 @@
 # Company Radar
 
 Finds companies, reads their public websites, and keeps sourced studies of what they do and need.
-No accounts or API keys. Everything stays in `data/radar.db` on this machine.
+The data is in a Neon Postgres database, the website can run on Vercel, and this computer does the reading.
+
+**Settings** go in `.env`, which is never put in git:
+`DATABASE_URL` and `DATABASE_URL_UNPOOLED` (from Neon) and `APP_PASSWORD` (to log in to the website; online it needs 8 characters or more).
+On Vercel, set `DATABASE_URL` and `APP_PASSWORD`; the website stays closed without a password.
 
 ```
 pip install -r requirements.txt
@@ -16,11 +20,14 @@ python -m radar web                  # open http://127.0.0.1:8020
 python -m unittest tests.test_radar
 ```
 
-**Everyday use:** double-click `update-radar.bat`. It backs up the database (keeps the last 3), finds new companies,
+**Everyday use:** double-click `update-radar.bat`. It backs up the database about once a week (keeps the last 3), finds new companies,
 reads 300 new websites, checks 100 older ones again and gets logos. Each run adds a line to `data/runs.log`.
 
 **Sources:** YC directory, Hacker News "Who is hiring" (last 6 months), popular Show HN launches,
-AI Agents Directory agencies, n8n partner agencies, and the remoteintech list of remote-friendly companies.
+AI Agents Directory agencies, n8n partner agencies, the remoteintech list of remote-friendly companies,
+the Addis Ababa startups mapped by JICA and MInT in 2023, the Yet.et startup directory, the 2merkato directory of Ethiopian businesses, employers with open ICT jobs on HaHuJobs,
+and 1039 Ethiopian tech companies with their LinkedIn pages from the [BigPicture free company dataset](https://huggingface.co/datasets/bigpictureio/companies-2023-q4-sm) (late 2023, licence ODC-BY).
+StartupList Africa is not used: its policy forbids copying its list.
 Agencies are listed without a website, so `discover` looks for it and keeps it only if the site proves it is theirs.
 
 **Studies** are JSON files with `fact`, `observation`, `hypothesis` and `proposal` entries. Facts and
@@ -29,4 +36,5 @@ To study more companies, ask Claude Code: "study x.com the same way as data/stud
 
 **Limits:** pages that need JavaScript come back nearly empty; sites that block robots are skipped;
 "hiring" and "remote" are what the source says, not proof. LinkedIn and Wellfound are not scraped.
-`data/` is not in git, so back it up yourself.
+`data/` is not in git. Restore a backup with `pg_restore`.
+The tests start their own temporary Postgres and never touch the real data.

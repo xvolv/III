@@ -20,8 +20,8 @@ def check(con, cid, f):
     if f["kind"] in ("fact", "observation"):
         if not f.get("quote") or not f.get("source_url"):
             return "needs quote and source_url"
-        texts = con.execute("""SELECT text FROM pages WHERE company_id=? AND url=?
-            UNION ALL SELECT excerpt FROM sources WHERE company_id=? AND url=? AND excerpt IS NOT NULL""",
+        texts = con.execute("""SELECT text FROM pages WHERE company_id=%s AND url=%s
+            UNION ALL SELECT excerpt FROM sources WHERE company_id=%s AND url=%s AND excerpt IS NOT NULL""",
                             (cid, f["source_url"]) * 2)
         if not any(norm(f["quote"]) in norm(t[0]) for t in texts):
             return "quote not found on the saved source page"
@@ -30,7 +30,7 @@ def check(con, cid, f):
 
 def load(con, path):
     data = json.loads(path.read_text(encoding="utf-8"))
-    row = con.execute("SELECT id,status FROM companies WHERE key=?", (data["company"],)).fetchone()
+    row = con.execute("SELECT id,status FROM companies WHERE key=%s", (data["company"],)).fetchone()
     if not row:
         raise SystemExit(f"unknown company: {data['company']}")
     problems = [(f, why) for f in data["findings"] if (why := check(con, row["id"], f))]
@@ -38,11 +38,11 @@ def load(con, path):
         for f, why in problems:
             print(f"REJECTED ({why}): {f.get('text')}")
         raise SystemExit(f"{path.name}: nothing imported, fix {len(problems)} finding(s)")
-    with con:
-        con.execute("DELETE FROM findings WHERE company_id=?", (row["id"],))
-        con.executemany("""INSERT INTO findings(company_id,kind,topic,text,quote,source_url,created_at)
-            VALUES(?,?,?,?,?,?,?)""", [(row["id"], f["kind"], f["topic"], f["text"], f.get("quote"),
+    with con.transaction():
+        con.execute("DELETE FROM findings WHERE company_id=%s", (row["id"],))
+        con.cursor().executemany("""INSERT INTO findings(company_id,kind,topic,text,quote,source_url,created_at)
+            VALUES(%s,%s,%s,%s,%s,%s,%s)""", [(row["id"], f["kind"], f["topic"], f["text"], f.get("quote"),
                                        f.get("source_url"), db.now()) for f in data["findings"]])
         if row["status"] in ("new", "interesting"):
-            con.execute("UPDATE companies SET status='studied' WHERE id=?", (row["id"],))
+            con.execute("UPDATE companies SET status='studied' WHERE id=%s", (row["id"],))
     print(f"{data['company']}: {len(data['findings'])} findings imported")

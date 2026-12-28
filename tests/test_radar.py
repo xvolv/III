@@ -1,5 +1,9 @@
 import io
 import json
+import os
+import shutil
+import socket
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,13 +11,40 @@ from unittest import mock
 
 from PIL import Image
 
-from radar import db, discover, logos, morning, resolve, scan, study, web
+from fastapi.testclient import TestClient
+
+from radar import auth, db, discover, logos, morning, resolve, scan, study, web
+
+
+URL = None
+
+
+def setUpModule():
+    """A throwaway Postgres on this computer. The tests never touch the real database."""
+    global URL
+    tool = morning.pg_dump()
+    if not tool:
+        raise unittest.SkipTest("needs PostgreSQL installed on this computer")
+    bin_, folder = Path(tool).parent, Path(tempfile.mkdtemp(prefix="radar-test-"))
+    quiet = dict(check=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    unittest.addModuleCleanup(shutil.rmtree, folder, ignore_errors=True)
+    subprocess.run([bin_ / "initdb", "-D", folder / "db", "-U", "test", "-A", "trust", "-E", "UTF8", "--no-sync"], **quiet)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    subprocess.run([bin_ / "pg_ctl", "-D", folder / "db", "-w", "-l", folder / "log",
+                    "-o", f"-p {port} -c listen_addresses=127.0.0.1 -c fsync=off", "start"], **quiet)
+    unittest.addModuleCleanup(subprocess.run, [bin_ / "pg_ctl", "-D", folder / "db", "-m", "immediate", "-w", "stop"], **quiet)
+    URL = f"postgresql://test@127.0.0.1:{port}/postgres"
+    with db.connect(URL) as con:
+        db.setup(con)
 
 
 class RadarTest(unittest.TestCase):
     def setUp(self):
-        self.con = db.connect(":memory:")
+        self.con = db.connect(URL)
         self.addCleanup(self.con.close)
+        self.con.execute("TRUNCATE companies, sources, pages, signals, findings, logos, login_failures RESTART IDENTITY")
 
     def add(self, **kw):
         base = dict(name="Acme", source="yc", external_id="1", source_url="https://yc/1", website="https://www.acme.io/x")
@@ -39,23 +70,100 @@ class RadarTest(unittest.TestCase):
     def test_backup_keeps_three_and_leaves_other_files(self):
         with tempfile.TemporaryDirectory() as d:
             folder = Path(d)
-            for name in ("radar.db", "radar-backup-mine.db", *(f"radar-auto-2020010{n}-000000.db" for n in range(1, 5))):
+            for name in ("radar.db", *(f"radar-auto-2020010{n}-000000.dump" for n in range(1, 5))):
                 (folder / name).touch()
-            morning.backup(self.con, folder)
+                os.utime(folder / name, (1, 1))
+            morning.backup(URL, folder)
+            morning.backup(URL, folder)  # the second one is not needed yet
             left = sorted(p.name for p in folder.iterdir())
-            self.assertEqual(len([n for n in left if n.startswith("radar-auto-")]), 3)
+            self.assertEqual(len(left), 4)
             self.assertIn("radar.db", left)
-            self.assertIn("radar-backup-mine.db", left)
+            self.assertEqual((folder / left[-2]).read_bytes()[:5], b"PGDMP")
 
     def test_stale_scan_picks_only_old_ones(self):
-        for n, age in enumerate(("-20 days", "-2 days", None)):
+        for n, age in enumerate((20, 2, None)):
             self.add(name=f"S{n}", external_id=str(n), website=f"https://s{n}.io")
-            self.con.execute("UPDATE companies SET scanned_at=strftime('%Y-%m-%dT%H:%M:%S+00:00','now',?) WHERE id=?",
-                             (age, n + 1) if age else ("bad", n + 1))
+            self.con.execute("UPDATE companies SET scanned_at=%s WHERE id=%s", (age and db.ago(age), n + 1))
         seen = []
         with mock.patch.object(scan, "scan_company", lambda c, yc: seen.append(c["domain"]) or ([], {}, None)):
             scan.run(self.con, stale_days=14)
         self.assertEqual(seen, ["s0.io"])
+
+    def test_batch_merges_and_cleans(self):
+        rows = [dict(name="A", source="yc", external_id="1", source_url="u", website="https://a.io", one_liner="bad\0\ud800"),
+                dict(name="A2", source="hn_hiring", external_id="2", source_url="u", website="https://a.io", remote=1, location="X"),
+                dict(name="B", source="yc", external_id="3", source_url="u", linkedin="https://www.linkedin.com/company/b/")]
+        self.assertEqual(db.upsert_many(self.con, rows), 2)
+        self.assertEqual(db.upsert_many(self.con, rows), 0)
+        a = self.con.execute("SELECT * FROM companies WHERE key='a.io'").fetchone()
+        self.assertEqual((a["name"], a["one_liner"], a["remote"], a["location"]), ("A", "bad?", 1, "X"))
+        self.assertEqual([self.count(t) for t in ("companies", "sources", "signals")], [2, 3, 1])
+        self.assertEqual(db.upsert_many(self.con, []), 0)
+
+    def test_failed_refresh_keeps_logo(self):
+        self.add()
+        logos.save(self.con, 1, "website", (b"x", "image/png", "https://acme.io/i.png"))
+        logos.save(self.con, 1, "website", None, "timed out")
+        self.assertEqual(self.con.execute("SELECT data FROM logos").fetchone()[0], b"x")
+
+    def site(self, password="", **env):
+        web._pool = None
+        self.addCleanup(lambda: (web._pool and web._pool.close(), setattr(web, "_pool", None)))
+        patch = mock.patch.dict(os.environ, {"DATABASE_URL": URL, "APP_PASSWORD": password, **env})
+        patch.start()
+        self.addCleanup(patch.stop)
+        return TestClient(web.app, base_url="https://testserver", follow_redirects=False)
+
+    def test_website(self):
+        self.add(one_liner="100% anvils", team_size=5, hiring=1)
+        logos.save(self.con, 1, "website", (b"x", "image/png", "https://acme.io/i.png"))
+        scan.save(self.con, 1, [("https://acme.io/", "home", "Acme", "Anvils")], {("email", "hi@acme.io"): ("", "https://acme.io/")}, None)
+        http = self.site()
+        for query, n in (("", 1), ("?q=ANVILS&source=yc&hiring=1&email=1&fresh=1", 1), ("?page=99", 1),
+                         ("?remote=1", 0), ("?q=%00zz", 0)):
+            r = http.get("/" + query)
+            self.assertEqual((r.status_code, r.text.count('class="row"')), (200, n), query)
+        page = http.get("/company/1").text
+        self.assertIn("hi@acme.io", page)
+        self.assertIn("<p>100% anvils</p>", page)
+        self.assertNotIn("Logo from", page)
+        self.assertEqual(http.get("/logo/1").content, b"x")
+        self.assertEqual((http.get("/company/9").status_code, http.get("/logo/9").status_code), (404, 404))
+        self.assertEqual(http.post("/company/1", data={"status": "skip", "notes": "n"}).status_code, 303)
+        self.assertEqual(tuple(self.con.execute("SELECT status, notes FROM companies").fetchone()), ("skip", "n"))
+        self.assertEqual([http.get(u).text.count('class="row"') for u in ("/", "/?q=anvils")], [0, 1])
+        self.assertEqual(http.post("/company/1", data={"status": "new"}, headers={"origin": "https://evil.com"}).status_code, 403)
+
+    def test_login(self):
+        self.add()
+        http = self.site("correct horse battery", VERCEL="1")
+        for path in ("/", "/company/1", "/logo/1", "/openapi.json"):
+            self.assertEqual(http.get(path).headers.get("location"), "/login", path)
+        self.assertEqual(http.post("/company/1", data={"status": "skip"}).headers["location"], "/login")
+        self.assertEqual(http.post("/login", data={"password": "wrong"}).status_code, 401)
+        r = http.post("/login", data={"password": "correct horse battery"})
+        self.assertIn("HttpOnly", r.headers["set-cookie"])
+        self.assertIn("Secure", r.headers["set-cookie"])
+        self.assertEqual(http.get("/").status_code, 200)
+        good = auth.new_cookie()
+        self.assertTrue(auth.valid_cookie(good))
+        for bad in ("", None, "x.y", "9" + good, good[:-1], "1." + auth.sign(1)):
+            self.assertFalse(auth.valid_cookie(bad), bad)
+        for _ in range(auth.MAX_FAILURES):
+            code = http.post("/login", data={"password": "wrong"}).status_code
+        self.assertEqual(code, 429)
+        self.assertEqual(http.post("/login", data={"password": "correct horse battery"}).status_code, 429)
+
+    def test_hosted_site_stays_closed_without_a_good_password(self):
+        for weak in ("", "short"):
+            self.assertEqual(self.site(weak, VERCEL="1").get("/").status_code, 503)
+
+    def test_short_password_works_on_this_computer(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop("VERCEL", None)
+            http = self.site("abc")
+            self.assertEqual(http.get("/").headers["location"], "/login")
+            self.assertEqual(http.post("/login", data={"password": "abc"}).status_code, 303)
 
     def test_page_numbers(self):
         self.assertEqual(web.page_numbers(1, 1), [1])
@@ -146,6 +254,120 @@ class RadarTest(unittest.TestCase):
     def test_remote_company(self):
         r = discover.parse_remote_company("acme", '---\ntitle: "Acme"\nwebsite: https://acme.io\nregion: worldwide\nremote_policy: fully-remote\n---\n\n## Company blurb\n\n> We [make](http://x.y) anvils.\n\n## Region\n')
         self.assertEqual((r["name"], r["website"], r["remote"], r["one_liner"]), ("Acme", "https://acme.io", 1, "We make anvils."))
+
+    def test_ethiopian_sources(self):
+        startups = list(discover.et_startups())
+        self.assertGreater(len(startups), 200)
+        self.assertEqual(len({r["external_id"] for r in startups}), len(startups))
+        def listing(n, title, site):
+            return (f'<div class="span12 listing-summary-featured"><h4><a href="/directory/{n}-x" >{title}</a></h4>'
+                    f'<img src="a.png" alt="Abay &amp; Sons Trading" /></div><div class="span9">Sells tea<h5>+251</h5></div>'
+                    f'<i class="icon-map-marker"></i> Addis Ababa, Ethiopia</small>{site}')
+        rows = list(discover.parse_merkato(listing(7, "Abay &amp; ...", '<a href="https://abay.et/" rel="nofollow"><small>Visit Website')
+                                           + listing(8, "Tana", "").replace("-featured", "")))
+        self.assertEqual([(r["name"], r["website"], r["external_id"]) for r in rows],
+                         [("Abay & Sons Trading", "https://abay.et/", "7"), ("Tana", None, "8")])
+        self.assertEqual((rows[0]["one_liner"], rows[0]["location"]), ("Sells tea", "Addis Ababa, Ethiopia"))
+        db.upsert_many(self.con, rows)
+        self.add()
+        self.add(name="Y", external_id="2", website="https://y.com", location="Addis Ababa, Ethiopia; Remote")
+        self.assertEqual(self.site().get("/?ethiopia=1&q=a").text.count('class="row"'), 2)
+        text = self.site().get("/?ethiopia=1").text
+        self.assertEqual(text.count('class="row"'), 3)
+        self.assertLess(text.index("<strong>Y<"), text.index("<strong>Tana<"))  # startups before general businesses
+
+    def test_companies_sharing_a_website_keep_both_names(self):
+        self.add(name="Dubeale", website="https://eaglelionsystems.com")
+        self.add(name="EagleLion", external_id="2", website="https://eaglelionsystems.com/")
+        http = self.site()
+        self.assertIn("also EagleLion", http.get("/?q=eaglelion").text)
+        self.assertIn("Also listed as EagleLion", http.get("/company/1").text)
+
+    def test_jobs_on_their_own_website(self):
+        home = scan.Page('<a href="/team"><span>Careers</span></a><a href="/about">About</a>')
+        self.assertIn(("careers", "https://e.com/team"), scan.pick_links("https://e.com/", home.links, "e.com", home.labels))
+        listing = scan.Page('<a href="/team/%F0%9D%90%80%F0%9D%90%88#d">View</a><a href="/team/general-application">x</a><a href="/about">a</a>'
+                            '<a href="/team/clerk">b</a><a href="https://other.com/jobs/1">c</a><a href="/team/clerk/apply">d</a>')
+        self.assertEqual(scan.job_links("https://e.com/team", listing, "e.com", ["https://e.com/about"]),
+                         {"https://e.com/team/%F0%9D%90%80%F0%9D%90%88": True, "https://e.com/team/clerk": True})
+        listing = scan.Page('<a href="/devops/">Read More</a><a href="/news/">News</a>')
+        self.assertEqual(scan.job_links("https://e.com/work-with-us/", listing, "e.com", ["https://e.com/news/"]), {"https://e.com/devops": False})
+        self.assertIsNone(scan.job_on_page("https://e.com/devops", "<title>Our new API</title><p>System requirements", False))
+        self.assertEqual(scan.job_on_page("https://e.com/devops", "<title>DevOps – E</title><p>Requirements<p>Responsibilities<p>Deadline: May 3, 2099", False),
+                         ("DevOps", "Deadline: May 3, 2099"))
+        for text, late in (("Deadline:- March 17, 2026", True), ("Apply by Sep 30, 2026", True), ("Deadline 5th May 2099", False),
+                           ("Deadline: 2026-01-02", True), ("Posted June 19, 2026", False), ("Deadline: soon", False)):
+            self.assertEqual(scan.too_late(text), late, text)
+        dated = "<title>QA</title><p>Requirements<p>Deadline:<p>%s"
+        self.assertIsNone(scan.job_on_page("https://e.com/jobs/qa", dated % "2025-1-9"))
+        self.assertEqual(scan.job_on_page("https://e.com/jobs/qa", dated % "2099-01-09"), ("QA", "Deadline: 2099-01-09"))
+        self.assertEqual(scan.job_on_page("https://e.com/team/x", "<title>\U0001d400\U0001d408 Dev | Careers | E</title><p>Requirements: Python"), ("AI Dev", ""))
+        self.assertEqual(scan.job_on_page("https://e.com/team/store-clerk", "<title>Careers at E</title><p>Key Responsibilities"), ("Store clerk", ""))
+        self.assertIsNone(scan.job_on_page("https://e.com/team/abebe", "<title>Abebe | E</title><p>Our founder"))
+        ld = '<script type="application/ld+json">{"@graph":[{"@type":"JobPosting","title":"Cook","jobLocation":{"address":{"addressLocality":"Adama"}}}]}</script>'
+        self.assertEqual(list(scan.structured_jobs(ld)), [("Cook", "Adama")])
+
+    def test_yet_directory(self):
+        m = ('<script type="application/ld+json">{"@type":"Organization","name":"Mereb ","url":"https://www.mereb.tech/","description":"d",'
+             '"address":{"addressLocality":"Addis Ababa","addressCountry":"Ethiopia"},"founder":[{"name":"N"},{"name":"Y"}]}</script>'
+             '<a href="https://www.linkedin.com/company/yet-ethiopia"><a href="https://www.linkedin.com/company/mereb-technologies/">')
+        r = discover.parse_yet(m, "https://www.yet.et/startups/mereb/")
+        self.assertEqual((r["name"], r["external_id"], r["location"], r["description"], r["linkedin"]),
+                         ("Mereb", "mereb", "Addis Ababa, Ethiopia", "Founders: N, Y", "https://www.linkedin.com/company/mereb-technologies"))
+        self.assertIsNone(discover.parse_yet("<p>404</p>", "https://www.yet.et/startups/x/"))
+
+    def test_ethiopian_job_board(self):
+        def job(company, title, until):
+            return (f'<div itemscope itemtype="https://schema.org/JobPosting"><h3 itemprop="title">{title}</h3>'
+                    f'<span itemprop="validThrough">{until}</span><span itemprop="datePosted">2026-12-25</span>'
+                    f'<a href="/companies/{company[:3]}" itemprop="hiringOrganization">{company}</a><a href="/jobs/ab12">More</a></div>')
+        with db.connect(URL) as con:
+            db.upsert(con, name="Visa Tech", source="et_directory", external_id="1", source_url="https://d/", website="https://visa.et",
+                      location="Addis Ababa")
+            rows = discover.parse_hahu(job("Visa Tech PLC", "Dev &amp; Ops", "2099-01-01") + job("Late", "QA", "2020-01-01") + job("New S.C.", "QA", "2099-01-01"))
+            self.assertEqual([r["name"] for r in rows], ["Visa Tech PLC", "New S.C."])
+            discover.match_known(con, rows)
+            self.assertEqual(db.upsert_many(con, [{k: v for k, v in r.items() if k != "jobs"} for r in rows]), 1)
+            discover.save_jobs(con, rows)
+            jobs = "SELECT c.name, g.value, g.detail, c.hiring FROM signals g JOIN companies c ON c.id=g.company_id WHERE g.kind='job' ORDER BY 1"
+            self.assertEqual(tuple(con.execute(jobs).fetchall()[1]), ("Visa Tech", "Dev & Ops", "posted 2026-12-25 · apply by 2099-01-01", 1))
+            cid = con.execute("SELECT id FROM companies WHERE name='Visa Tech'").fetchone()[0]
+            scan.save(con, cid, [], {}, None)  # reading their website must not drop jobs found on the job board
+            self.assertEqual(len(con.execute(jobs).fetchall()), 2)
+            discover.save_jobs(con, rows[1:])
+            self.assertEqual(con.execute("SELECT hiring FROM companies WHERE id=%s", (cid,)).fetchone()[0], 0)
+
+    def test_ethiopian_linkedin_list(self):
+        rows = [dict(name="Abay Soft", source="et_linkedin", external_id="company/abay", source_url="https://l/1", website="abay.et", location="Ethiopia",
+                     linkedin="https://www.linkedin.com/company/abay"),
+                dict(name="Nile", source="et_linkedin", external_id="company/nile", source_url="https://l/2", website="nile2.et", location="Ethiopia")]
+        with db.connect(URL) as con, mock.patch.object(discover, "et_linkedin", lambda: rows):
+            db.upsert(con, name="Abay Soft PLC", source="manual", external_id="a", source_url="", location="Ethiopia")
+            db.upsert(con, name="Nile", source="manual", external_id="n", source_url="", website="https://nile.et", location="Ethiopia")
+            discover.run(con, "et_linkedin")
+            discover.run(con, "et_linkedin")
+            self.assertEqual([tuple(r) for r in con.execute("SELECT name, domain FROM companies WHERE domain LIKE '%.et' ORDER BY domain")],
+                             [("Abay Soft PLC", "abay.et"), ("Nile", "nile.et"), ("Nile", "nile2.et")])
+        self.assertGreater(len(list(discover.et_linkedin())), 700)
+
+    def test_add_many(self):
+        self.add()
+        text = """Acme\nhttps://www.acme.io\nMevinai\nicog-labs.com\nhttps://www.linkedin.com/company/feature-x/about\n
+Zare | https://zare.et\nhttps://facebook.com/x\nMevinai\nMMCY Tech, https://www.linkedin.com/company/mmcy-tech?trk=1"""
+        got = resolve.add_many(self.con, text, True)
+        self.assertEqual((got["added"], got["known"], got["unusable"]), (5, ["Acme", "acme.io"], ["https://facebook.com/x"]))
+        rows = {r["name"]: r["domain"] for r in self.con.execute("SELECT * FROM companies WHERE location='Ethiopia'")}
+        self.assertEqual(rows, {"Mevinai": None, "icog-labs.com": "icog-labs.com", "Feature X": None, "Zare": "zare.et", "MMCY Tech": None})
+        scan.save(self.con, 5, [], {}, None)  # reading a website must not lose the LinkedIn link you gave
+        self.assertEqual(self.count("signals"), 2)
+        self.assertEqual(resolve.add_many(self.con, text, True)["added"], 0)
+        self.assertIn("Added 1.", self.site().post("/add-many", data={"companies": "New Co"}).text)
+
+    def test_ethiopian_address(self):
+        self.assertIn("mevinai.et", list(resolve.candidates("Mevinai", None, True)))
+        page = scan.Page("<title>Mevinai | ERP</title>")
+        self.assertTrue(resolve.is_theirs(page, "Mevinai", None, "mevinai.et"))
+        self.assertFalse(resolve.is_theirs(page, "Mevinai", None, "mevinai.dev"))
 
     def test_agency_directory(self):
         a = {"name": "Ay", "slug": "ay", "employeeCount": "1-10", "website": "https://hidden.io",

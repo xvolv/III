@@ -4,6 +4,7 @@ import html
 import json
 import re
 import time
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from html.parser import HTMLParser
 from urllib.parse import unquote, urldefrag, urljoin, urlsplit
@@ -21,6 +22,11 @@ KINDS = [  # order = priority
     ("contact", r"contact"), ("changelog", r"changelog|release"), ("blog", r"blog|engineering"),
 ]
 MAX_PAGES = 8
+MAX_JOBS = 25
+CAREERS = re.compile(r"careers?\b|\bjobs\b|vacanc|open (?:roles|positions)|join (?:our|the) (?:\w+ )?team|work with us|we.re hiring", re.I)
+JOB_PATH = re.compile(r"/(?:careers?|jobs?|vacanc(?:y|ies)|positions?|openings?|roles?|opportunities)/[^/]+", re.I)
+NOT_A_JOB = re.compile(r"general[- ]application|/apply/?$|/(?:page|category|tag|department|location)s?/|privacy|terms|benefits|culture|\.(?:pdf|png|jpe?g|webp|svg|js|css)$", re.I)
+JOB_WORDS = re.compile(r"responsibilit|requirement|qualification|what you.ll do|about the role|job description|years of experience", re.I)
 MAX_BYTES = 3_000_000
 EMAIL_RE = re.compile(r"\b[a-z0-9][a-z0-9._+-]*@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b", re.I)
 ATS = {
@@ -43,6 +49,7 @@ class Page(HTMLParser):
     def __init__(self, markup):
         super().__init__(convert_charrefs=True)
         self.links, self.out, self.chunks, self.title, self._skip, self._title = [], [], [], "", 0, False
+        self.labels, self._link = {}, None  # the words on each link
         self.feed(markup)
         lines = (re.sub(r"\s+", " ", x).strip() for x in "".join(self.out).split("\n"))
         self.text = "\n".join(x for x in lines if x)
@@ -54,6 +61,7 @@ class Page(HTMLParser):
             self._title = True
         elif tag == "a" and (href := dict(attrs).get("href")):
             self.links.append(href.strip())
+            self._link = href.strip()
         if tag in self.BLOCK:
             self.out.append("\n")
 
@@ -62,6 +70,8 @@ class Page(HTMLParser):
             self._skip = max(0, self._skip - 1)
         elif tag == "title":
             self._title = False
+        elif tag == "a":
+            self._link = None
         if tag in self.BLOCK:
             self.out.append("\n")
 
@@ -71,6 +81,8 @@ class Page(HTMLParser):
         elif not self._skip:
             self.out.append(data)
             self.chunks.append(data)
+            if self._link:
+                self.labels[self._link] = (self.labels.get(self._link, "") + " " + data.strip()).strip()[:200]
 
 
 def fetch(http, url):
@@ -100,7 +112,7 @@ def same_site(host, domain):
     return bool(host) and (host == domain or host.endswith("." + domain) or domain.endswith("." + host))
 
 
-def pick_links(base, links, domain):
+def pick_links(base, links, domain, labels=None):
     """Choose at most one page of each kind, preferring the shortest URL."""
     found = {}
     for link in links:
@@ -114,6 +126,9 @@ def pick_links(base, links, domain):
             continue
         where = (parts.hostname or "").split(".")[0] + parts.path.lower()
         kind = next((k for k, rx in KINDS if re.search(rx, where)), None)
+        label = (labels or {}).get(link, "")
+        if len(label) < 40 and CAREERS.search(label):
+            kind = "careers"  # some sites keep their jobs at an address such as /team
         if kind and (kind not in found or len(url) < len(found[kind])):
             found[kind] = url
     return [(k, found[k]) for k, _ in KINDS if k in found][:MAX_PAGES - 1]
@@ -168,6 +183,93 @@ def ats_jobs(http, board):
             yield j["title"], (j.get("location") or "") + (" (remote)" if j.get("isRemote") else ""), j["jobUrl"]
 
 
+def plain_letters(s):
+    """Job titles are sometimes written in fancy Unicode letters, which nobody can search for."""
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", html.unescape(s))).strip(" -–|:")
+
+
+def structured_jobs(markup):
+    """(title, place) of every job the page declares for search engines."""
+    for block in re.findall(r'<script[^>]*application/ld\+json[^>]*>(.*?)</script>', markup, re.S | re.I):
+        try:
+            todo = [json.loads(block)]
+        except ValueError:
+            continue
+        while todo:
+            x = todo.pop()
+            if isinstance(x, list):
+                todo += x
+            elif isinstance(x, dict):
+                if x.get("@type") == "JobPosting" and isinstance(x.get("title"), str):
+                    if "" < str(x.get("validThrough") or "")[:10] < db.now()[:10]:
+                        continue  # too late to apply
+                    place = x.get("jobLocation")
+                    place = place[0] if isinstance(place, list) and place else place
+                    place = place.get("address") if isinstance(place, dict) else None
+                    city = place.get("addressLocality") if isinstance(place, dict) else place
+                    posted = str(x.get("datePosted") or "")[:10]
+                    yield plain_letters(x["title"]), " · ".join(filter(None, (
+                        city.strip() if isinstance(city, str) else "", posted and f"posted {posted}")))
+                else:
+                    todo += [v for v in x.values() if isinstance(v, (dict, list))]
+
+
+MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+
+
+def too_late(text):
+    """True when the text states a deadline that has passed. A date it cannot read counts as open."""
+    m = re.search(r"(?:deadline|closing date|apply (?:before|by))(.*)", text, re.I | re.S)
+    if not m:
+        return False
+    if d := re.search(r"\b(20\d\d)[-/.](\d{1,2})[-/.](\d{1,2})", m[1]):
+        year, month, day = map(int, d.groups())
+    else:
+        name = re.search(rf"\b({'|'.join(MONTHS)})[a-z]*", m[1], re.I)
+        year, day = re.search(r"\b20\d\d\b", m[1]), re.search(r"\b(\d{1,2})(?:st|nd|rd|th)?\b", m[1])
+        if not (name and year and day):
+            return False
+        year, month, day = int(year[0]), MONTHS.index(name[1].lower()) + 1, int(day[1])
+    return f"{year}-{month:0>2}-{day:0>2}" < db.now()[:10]
+
+
+def job_links(url, page, domain, elsewhere=()):
+    """Links on a careers page that may be single jobs: {address: looks like a job address}.
+    Links that are also on the home page (elsewhere) are only the site's menu."""
+    menu = {urldefrag(x)[0].rstrip("/") for x in elsewhere}
+    here = urlsplit(url).path.rstrip("/")
+    out = {}
+    for link in page.links:
+        try:
+            target = urldefrag(urljoin(url, link))[0].split("?")[0]
+            path = unquote(urlsplit(target).path)
+        except ValueError:
+            continue
+        if (same_site(db.host_of(target), domain) and not NOT_A_JOB.search(path) and path.strip("/") and path.rstrip("/") != here):
+            sure = bool((here and path.startswith(unquote(here) + "/")) or JOB_PATH.search(path))
+            if sure or target.rstrip("/") not in menu:
+                out.setdefault(target.rstrip("/"), sure)
+    return dict(sorted(out.items(), key=lambda x: not x[1])[:MAX_JOBS])
+
+
+def job_on_page(url, markup, sure=True):
+    """(title, place and date) when the page describes one job, or None."""
+    declared = list(structured_jobs(markup))
+    if len(declared) == 1:
+        return declared[0]
+    page = Page(markup)
+    text = unicodedata.normalize("NFKC", page.text)
+    if len({w.lower() for w in JOB_WORDS.findall(text)}) < (1 if sure else 2):
+        return None
+    date = re.search(r"(?:posted|deadline|closing date|apply (?:before|by))\b[^\n]{0,40}\n?[^\n]{0,40}?\b20\d\d\b(?:[-/.]\d{1,2}[-/.]\d{1,2})?", text, re.I)
+    if date and too_late(date[0]):
+        return None  # too late to apply
+    title = plain_letters(re.split(r"\s[|–—·-]\s", page.title.strip())[0])
+    if not title or CAREERS.search(title) or len(title) > 120:  # a general title: use the address instead
+        title = plain_letters(re.sub(r"[-_]+", " ", unquote(url.rstrip("/").rsplit("/", 1)[1]))).capitalize()
+    return title, re.sub(r"\s+", " ", date[0]).replace(" | ", " ") if date else ""
+
+
 def yc_page(http, url):
     """Founders and jobs from the company's public YC profile."""
     _, markup = fetch(http, url)
@@ -208,7 +310,7 @@ def scan_company(company, yc_url=None):
             first = Page(markup)
             todo = [("home", home, markup, first)]
             domain = db.host_of(home) or company["domain"]
-            for kind, url in pick_links(home, first.links, domain):
+            for kind, url in pick_links(home, first.links, domain, first.labels):
                 try:
                     if allowed(url):
                         time.sleep(0.3)
@@ -222,6 +324,21 @@ def scan_company(company, yc_url=None):
                     add(*s, url)
         except (httpx.HTTPError, httpx.InvalidURL, ValueError) as e:
             error = f"{type(e).__name__}: {e}"[:200]
+        if not error and not any(k == "ats" for k, _ in signals):
+            for kind, url, m, page in todo:
+                if kind != "careers":
+                    continue
+                for title, place in structured_jobs(m):
+                    add("job", title, place, url)
+                for target, sure in job_links(url, page, domain, [urljoin(home, x) for x in first.links if not x.startswith("javascript")]).items():
+                    try:
+                        if allowed(target):
+                            time.sleep(0.3)
+                            final, m2 = fetch(http, target)
+                            if job := job_on_page(target, m2, sure):
+                                add("job", *job, final)
+                    except (httpx.HTTPError, ValueError):
+                        continue
         for board in [v for k, v in signals if k == "ats"]:
             try:
                 for title, where, url in ats_jobs(http, board):
@@ -237,56 +354,69 @@ def scan_company(company, yc_url=None):
     return pages, signals, error
 
 
+SAVE_PAGE = """INSERT INTO pages(company_id,url,kind,title,text,hash,fetched_at,changed_at)
+    VALUES(%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(company_id,url) DO UPDATE SET fetched_at=excluded.fetched_at,
+    changed_at=CASE WHEN pages.hash=excluded.hash THEN pages.changed_at ELSE excluded.changed_at END,
+    kind=excluded.kind, title=excluded.title, text=excluded.text, hash=excluded.hash"""
+
+
+def page_row(cid, url, kind, title, text, t):
+    text = db.clean(text)
+    return cid, db.clean(url), kind, db.clean(title), text, hashlib.sha256(text.encode()).hexdigest(), t, t
+
+
 def save(con, cid, pages, signals, error):
     t = db.now()
-    with con:
+    with con.pipeline(), con.transaction():  # one trip to the database for the whole company
         for url, kind, title, text in pages:
-            digest = hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()
-            con.execute("""INSERT INTO pages(company_id,url,kind,title,text,hash,fetched_at,changed_at)
-                VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(company_id,url) DO UPDATE SET fetched_at=excluded.fetched_at,
-                changed_at=CASE WHEN hash=excluded.hash THEN changed_at ELSE excluded.changed_at END,
-                title=excluded.title, text=excluded.text, hash=excluded.hash""",
-                        (cid, url, kind, title, text, digest, t, t))
+            con.execute(SAVE_PAGE, page_row(cid, url, kind, title, text, t))
         if not error:
-            con.execute("DELETE FROM signals WHERE company_id=?", (cid,))  # drop closed jobs, old contacts
+            # Drop closed jobs and old contacts, but keep a LinkedIn page that came from a directory or from you.
+            # Jobs read from HaHuJobs are renewed by discover.py.
+            con.execute("""DELETE FROM signals WHERE company_id=%s AND kind<>'linkedin'
+                AND NOT (kind='job' AND source_url LIKE 'https://hahu.jobs/%%')""", (cid,))
         for (kind, value), (detail, source) in signals.items():
-            con.execute("""INSERT INTO signals(company_id,kind,value,detail,source_url,seen_at) VALUES(?,?,?,?,?,?)
+            con.execute("""INSERT INTO signals(company_id,kind,value,detail,source_url,seen_at) VALUES(%s,%s,%s,%s,%s,%s)
                 ON CONFLICT(company_id,kind,value) DO UPDATE SET detail=excluded.detail,
-                source_url=excluded.source_url, seen_at=excluded.seen_at""", (cid, kind, value, detail, source, t))
-        con.execute("UPDATE companies SET scanned_at=?, scan_error=? WHERE id=?", (t, error, cid))
+                source_url=excluded.source_url, seen_at=excluded.seen_at""",
+                        (cid, kind, db.clean(value), db.clean(detail or ""), db.clean(source), t))
+        con.execute("UPDATE companies SET scanned_at=%s, scan_error=%s, hiring=GREATEST(hiring,%s) WHERE id=%s",
+                    (t, db.clean(error), int(any(k == "job" for k, _ in signals)), cid))
 
 
 def save_page(con, domain, url):
     """Keep one extra public page (job post, issue, article) as evidence for a study."""
-    row = con.execute("SELECT id FROM companies WHERE key=?", (domain,)).fetchone()
+    row = con.execute("SELECT id FROM companies WHERE key=%s", (domain,)).fetchone()
     if not row:
         raise SystemExit(f"unknown company: {domain}")
     with client() as http:
         if not robots(http, "{0.scheme}://{0.netloc}".format(urlsplit(url))).can_fetch(UA, url):
             raise SystemExit(f"robots.txt disallows {url}")
         final, markup = fetch(http, url)
-    page, t = Page(markup), db.now()
+    page = Page(markup)
     text = page.text[:60000]
-    digest = hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()
-    with con:
-        con.execute("""INSERT OR REPLACE INTO pages(company_id,url,kind,title,text,hash,fetched_at,changed_at)
-            VALUES(?,?,'evidence',?,?,?,?,?)""", (row["id"], final, page.title.strip()[:300], text, digest, t, t))
+    con.execute(SAVE_PAGE, page_row(row["id"], final, "evidence", page.title.strip()[:300], text, db.now()))
     print(f"saved {final} ({len(text)} characters)")
 
 
-def run(con, limit=100, domain=None, workers=16, stale_days=None):
+def run(con, limit=100, domain=None, workers=16, stale_days=None, source=None, ethiopian=False):
     if domain:
-        where, args = "domain=?", [domain]
+        where, args = "domain=%s", [domain]
+    elif ethiopian:  # read again, whether or not they were read before
+        where, args = f"domain IS NOT NULL AND status<>'skip' AND COALESCE(scan_error,'') NOT LIKE '%%getaddrinfo%%' AND {db.IN_ETHIOPIA}", []
     elif stale_days:  # read again, to notice new jobs and changes
-        where = "domain IS NOT NULL AND status<>'skip' AND julianday(scanned_at) < julianday('now') - ?"
-        args = [stale_days]
+        where = "domain IS NOT NULL AND status<>'skip' AND scanned_at < %s"
+        args = [db.ago(stale_days)]
     else:
         where, args = "domain IS NOT NULL AND scanned_at IS NULL AND status<>'skip'", []
+    if source:
+        where += " AND EXISTS(SELECT 1 FROM sources s WHERE s.company_id=c.id AND s.source=%s)"
+        args.append(source)
     # Take turns between sources, so one big source (YC) cannot push agencies and small shops to the back.
     rows = con.execute(f"""SELECT *, (SELECT url FROM sources s WHERE s.company_id=c.id AND source='yc') yc_url
         FROM companies c WHERE {where} ORDER BY (status='interesting') DESC, ROW_NUMBER() OVER (
             PARTITION BY (SELECT MIN(source) FROM sources s WHERE s.company_id=c.id)
-            ORDER BY remote+hiring DESC, COALESCE(team_size,20)>100, (id*7919)%10007) LIMIT ?""", (*args, limit)).fetchall()
+            ORDER BY remote+hiring DESC, COALESCE(team_size,20)>100, (id*7919)%%10007) LIMIT %s""", (*args, limit)).fetchall()
     ok = 0
     with ThreadPoolExecutor(workers) as pool:
         jobs = {pool.submit(scan_company, dict(r), r["yc_url"]): r["id"] for r in rows}

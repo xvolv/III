@@ -4,3 +4,9 @@
 .env.*
 .vercel
 __pycache__/
+shot/
+himalayas_jobs.csv
+himalayas_jobs.part
+job_results.csv
+job_results.part
+linkedin.csv

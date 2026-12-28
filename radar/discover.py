@@ -5,12 +5,18 @@ import json
 import re
 import tarfile
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import httpx
+from psycopg.types.json import Jsonb
 
 from . import db
 
 UA = "Mozilla/5.0 (compatible; CompanyRadar/0.1; personal research)"
+YET = "https://www.yet.et"
+HAHU = "https://hahu.jobs"
+MERKATO = "https://www.2merkato.com/directory/"
+JICA = "https://www.jica.go.jp/english/our_work/thematic_issues/private/information/pdf/Startup_Ecosystem_Report_Summary_Ethiopia_2023_Final_compressed_compressed_version_for_digital.pdf"
 YC = "https://yc-oss.github.io/api/companies/all.json"
 HN = "https://hn.algolia.com/api/v1/"
 URL_RE = re.compile(r"https?://[^\s<>\"')\]|]+")
@@ -153,19 +159,173 @@ def remote_companies(http):
                     yield row
 
 
+def et_startups():
+    """Startups mapped in Addis Ababa by JICA and Ethiopia's Ministry of Innovation and Technology (2023 report)."""
+    for r in json.loads((Path(__file__).parent / "ethiopia_startups.json").read_text(encoding="utf-8")):
+        url = r.get("url") or ""
+        yield dict(name=r["name"], source="et_startups", external_id=r["name"].lower(), source_url=JICA,
+                   website=url, industry=r.get("industry"), location="Addis Ababa, Ethiopia",
+                   linkedin=url.split("?")[0] if "linkedin.com/company/" in url else None)
+
+
+def et_linkedin():
+    """Ethiopian tech companies and their LinkedIn pages, from BigPicture's free company dataset (2023 Q4, ODC-BY)."""
+    for r in json.loads((Path(__file__).parent / "ethiopia_linkedin.json").read_text(encoding="utf-8")):
+        page = "https://www.linkedin.com/" + r["handle"]
+        yield dict(name=r["name"], source="et_linkedin", external_id=r["handle"], source_url=page, linkedin=page,
+                   website=r.get("website"), industry=r.get("industry"), team_range=r.get("size"), location="Ethiopia")
+
+
+def parse_yet(markup, url):
+    data = [json.loads(x) for x in re.findall(r'<script type="application/ld\+json">(.*?)</script>', markup, re.S)]
+    c = next((x for x in data if x.get("@type") == "Organization"), None)
+    if not c:
+        return None
+    place = c.get("address") or {}
+    founders = ", ".join(f["name"].strip() for f in c.get("founder") or [] if f.get("name"))
+    links = re.findall(r"https://[a-z.]*linkedin\.com/company/[^\"/?]+", markup)
+    return dict(name=c["name"].strip(), source="yet_et", external_id=url.strip("/").rsplit("/", 1)[1], source_url=url,
+                website=c.get("url"), one_liner=c.get("description"),
+                location=", ".join(filter(None, (place.get("addressLocality"), place.get("addressCountry")))),
+                description=f"Founders: {founders}" if founders else None,
+                linkedin=next((x for x in links if not x.endswith("/yet-ethiopia")), None))
+
+
+def yet_et(http):
+    r = http.get(YET + "/startups")
+    r.raise_for_status()
+    urls = [YET + path for path in sorted(set(re.findall(r'href="(/startups/[^"#?]+)"', r.text)))]
+    with ThreadPoolExecutor(4) as pool:
+        yield from filter(None, pool.map(lambda url: parse_yet(http.get(url).text, url), urls))
+
+
+def parse_merkato(markup):
+    for block in re.split(r'listing-summary[\w-]*">', markup)[1:]:
+        link = re.search(r'<h4><a href="(/directory/(\d+)-[^"]*)"[^>]*>([^<]+)</a>', block)
+        if not link:
+            continue
+        full = re.search(r'<img[^>]*alt="([^"]+)"', block)  # the heading is cut short when the name is long
+        name = html.unescape(full[1] if full and link[3].rstrip().endswith("...") else link[3]).strip()
+        site = re.search(r'<a href="(https?://[^"]+)"[^>]*><small>Visit Website', block)
+        about = re.search(r'<div class="span9">(.*?)<h5', block, re.S)
+        where = re.search(r'icon-map-marker"></i>([^<]+)<', block)
+        yield dict(name=name, source="et_directory", external_id=link[2], source_url="https://www.2merkato.com" + link[1],
+                   website=html.unescape(site[1]) if site else None, one_liner=plain(about[1]) if about else None,
+                   location=html.unescape(where[1]).strip() if where else "Ethiopia")
+
+
+def et_directory(http):
+    def page(n):
+        for _ in range(3):  # now and then the site answers with an empty list
+            r = http.get(MERKATO + (f"page:{n}" if n > 1 else ""))
+            r.raise_for_status()
+            if "listing-summary" in r.text:
+                return r.text
+        print(f"et_directory: page {n} came back empty")
+        return ""
+
+    first = page(1)
+    last = max(map(int, re.findall(r"/directory/page:(\d+)", first)), default=1)
+    with ThreadPoolExecutor(3) as pool:
+        for markup in [first, *pool.map(page, range(2, last + 1))]:
+            yield from parse_merkato(markup)
+
+
+def parse_hahu(markup):
+    """Employers with open jobs on a HaHuJobs page, each with its jobs. The job board states the real employer."""
+    rows = {}
+    for block in re.split(r'itemtype="https?://schema\.org/JobPosting"', markup)[1:]:
+        def prop(name):
+            m = re.search(rf'itemprop="{name}"[^>]*>\s*(?:<[^>]+>\s*)*([^<]+)', block)
+            return html.unescape(m[1]).strip() if m else ""
+
+        company, title, link = prop("hiringOrganization"), prop("title"), re.search(r'href="(/jobs/[0-9a-f]+)"', block)
+        until = prop("validThrough")[:10]
+        if not (company and title and link) or "" < until < db.now()[:10]:
+            continue
+        page = re.search(r'href="(/companies/[\w-]+)"', block)
+        row = rows.setdefault(company.lower(), dict(
+            name=company, source="hahu_jobs", external_id=company.lower()[:120], location="Ethiopia", hiring=1,
+            source_url=HAHU + (page or link)[1], jobs={}))
+        detail = [prop("jobLocation"), f"posted {prop('datePosted')[:10]}" if prop("datePosted") else "", f"apply by {until}" if until else ""]
+        row["jobs"][title[:120]] = (" · ".join(filter(None, detail)), HAHU + link[1])
+    return list(rows.values())
+
+
+def hahu_jobs(http):
+    """Employers in Ethiopia looking for software and IT people now."""
+    home = http.get(HAHU + "/")
+    home.raise_for_status()
+    ict = next((path for path, label in re.findall(r'href="(/jobs\?sid=[\w-]+)[^"]*"[^>]*>(.*?)</a>', home.text, re.S)
+                if re.match(r"ICT\s*\d", plain(label).strip())), None)
+    if not ict:
+        raise ValueError("the ICT section was not found")
+    r = http.get(HAHU + ict)
+    r.raise_for_status()
+    return parse_hahu(r.text)
+
+
+def save_jobs(con, rows):
+    """Replace the jobs read from HaHuJobs last time with today's."""
+    t = db.now()
+    with con.transaction():
+        before = [r[0] for r in con.execute(
+            "DELETE FROM signals WHERE kind='job' AND source_url LIKE 'https://hahu.jobs/%' RETURNING company_id")]
+        jobs = [dict(source=r["external_id"], value=db.clean(title), detail=db.clean(detail), source_url=url)
+                for r in rows for title, (detail, url) in r["jobs"].items()]
+        con.execute("""INSERT INTO signals(company_id,kind,value,detail,source_url,seen_at)
+            SELECT s.company_id,'job',x.value,x.detail,x.source_url,%s
+            FROM jsonb_to_recordset(%s) x(source text, value text, detail text, source_url text)
+            JOIN sources s ON s.source='hahu_jobs' AND s.external_id=x.source ON CONFLICT DO NOTHING""", (t, Jsonb(jobs)))
+        con.execute("""UPDATE companies c SET hiring=0 WHERE id=ANY(%s)
+            AND NOT EXISTS(SELECT 1 FROM signals g WHERE g.company_id=c.id AND g.kind='job')
+            AND NOT EXISTS(SELECT 1 FROM sources s WHERE s.company_id=c.id AND s.source IN ('yc','hn_hiring'))""", (before,))
+
+
+def same_name(name):
+    """A name without its legal form, so that 'Alta Computec PLC' and 'ALTA Computec' are one company."""
+    name = re.sub(r"\bs\s*\.\s*c\b\.?", " ", name.lower())
+    name = re.sub(r"\b(p\.?l\.?c|share company|pvt|private limited company|ltd|limited|inc|llc)\b\.?", " ", name)
+    return re.sub(r"[\W_]+", "", name)
+
+
+def match_known(con, rows):
+    """Join each row to the Ethiopian company we already have under the same name, unless both have a website:
+    then only the website decides."""
+    known = {}
+    for r in con.execute(f"""SELECT c.key, c.name, s.name other FROM companies c LEFT JOIN sources s ON s.company_id=c.id
+            WHERE {db.IN_ETHIOPIA} ORDER BY c.domain IS NULL, c.id""", []):
+        for name in (r["name"], r["other"]):
+            if name and same_name(name):
+                known.setdefault(same_name(name), r["key"])
+    for row in rows:
+        key = known.get(same_name(row["name"]))
+        if key and (key.startswith("name:") or not db.domain_of(row.get("website"))):
+            row["key"] = key
+
+
 def agencies(http):
     r = http.get(AGENCIES)
     r.raise_for_status()
     return parse_agencies(r.text)
 
 
-def run(con):
+def run(con, only=None):
+    from . import resolve  # it imports this module
     with client() as http:
         sources = {"yc": lambda: list(yc_rows(get_json(http, YC))),
                    "hn_hiring": lambda: list(hn_hiring(http)), "show_hn": lambda: list(show_hn(http)),
                    "ai_agencies": lambda: list(agencies(http)), "n8n_partners": lambda: list(n8n_partners(http)),
-                   "remote_companies": lambda: list(remote_companies(http))}
-        with ThreadPoolExecutor(6) as pool:
+                   "remote_companies": lambda: list(remote_companies(http)),
+                   "et_startups": lambda: list(et_startups()), "et_directory": lambda: list(et_directory(http)),
+                   "yet_et": lambda: list(yet_et(http)),
+                   "hahu_jobs": lambda: hahu_jobs(http), "et_linkedin": lambda: list(et_linkedin())}
+        if only:
+            sources = {only: sources[only]}
+        elif con.execute("SELECT 1 FROM sources WHERE source='et_directory' AND seen_at > %s LIMIT 1", (db.ago(6),)).fetchone():
+            del sources["et_directory"]  # a small, slow website: once a week is enough
+            print("et_directory: read less than a week ago")
+        with ThreadPoolExecutor(len(sources)) as pool:
             jobs = {name: pool.submit(fn) for name, fn in sources.items()}
         for name, job in jobs.items():
             try:
@@ -175,6 +335,13 @@ def run(con):
                 continue
             if not rows:
                 print(f"{name}: WARNING returned nothing, its page format may have changed")
-            with con:
-                new = sum(db.upsert(con, **r) for r in rows)
+            if name in ("hahu_jobs", "et_linkedin"):
+                match_known(con, rows)
+            new = db.upsert_many(con, [{k: v for k, v in r.items() if k != "jobs"} for r in rows])
+            for r in rows:  # a company known only by name now has a website
+                if r.get("key", "").startswith("name:") and (domain := db.domain_of(r.get("website"))):
+                    if cid := con.execute("SELECT id FROM companies WHERE key=%s", (r["key"],)).fetchone():
+                        resolve.attach(con, cid[0], domain)
+            if name == "hahu_jobs" and rows:
+                save_jobs(con, rows)
             print(f"{name}: {len(rows)} found, {new} new companies")

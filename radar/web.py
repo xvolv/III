@@ -1,22 +1,54 @@
-"""Local browser UI."""
+"""The website: runs on this computer and on Vercel."""
+import threading
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import PlainTextResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
+from psycopg_pool import ConnectionPool
 
-from . import db, resolve
+from . import auth, db, resolve
 
-app = FastAPI(title="Company Radar", docs_url=None, redoc_url=None)
+app = FastAPI(title="Company Radar", docs_url=None, redoc_url=None, openapi_url=None)
+_pool, _pool_lock = None, threading.Lock()
+
+
+@contextmanager
+def database():
+    """A connection that is kept open between requests, because opening one takes about a second from home."""
+    global _pool
+    with _pool_lock:
+        if _pool is None:
+            _pool = ConnectionPool(db.setting("DATABASE_URL"), min_size=0, max_size=6, max_idle=120, open=True,
+                                   kwargs=db.OPTIONS, check=ConnectionPool.check_connection)
+    with _pool.connection() as con:
+        yield con
+
+
+@app.middleware("http")
+async def require_login(request: Request, call_next):
+    if auth.problem():
+        return PlainTextResponse(auth.problem(), 503)
+    if auth.password() and request.url.path != "/login" and not auth.valid_cookie(request.cookies.get(auth.COOKIE)):
+        return RedirectResponse("/login", 303)
+    response = await call_next(request)
+    response.headers.setdefault("Cache-Control", "private, no-store")
+    response.headers.setdefault("X-Robots-Tag", "noindex")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    return response
+
+
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 templates.env.filters["safe_url"] = lambda u: u if (u or "").startswith(("http://", "https://")) else "#"
-SIZES = {"1-10": (1, 10), "11-50": (11, 50), "51-100": (51, 100), "100+": (101, 10**9)}
 PER_PAGE = 48  # fills whole rows of three
 SOURCES = {"yc": "Y Combinator", "hn_hiring": "Hacker News hiring", "show_hn": "Show HN launches",
            "ai_agencies": "AI agencies", "n8n_partners": "n8n partner agencies",
-           "remote_companies": "Remote-friendly companies", "manual": "Added by me"}
+           "remote_companies": "Remote-friendly companies", "yet_et": "Yet.et startups", "et_startups": "Addis Ababa startups", "et_directory": "2merkato directory",
+           "hahu_jobs": "HaHuJobs employers", "et_linkedin": "Ethiopian tech companies (LinkedIn list)",
+           "manual": "Added by me"}
 templates.env.filters["source"] = lambda s: ", ".join(SOURCES.get(x, x) for x in (s or "").split(","))
 
 
@@ -33,24 +65,18 @@ def page_numbers(page, last):
 
 
 @app.get("/")
-def index(request: Request, q: str = "", status: str = "", source: str = "", size: str = "",
-          hiring: str = "", remote: str = "", email: str = "", fresh: str = "", page: int = 1):
+def index(request: Request, q: str = "", source: str = "", hiring: str = "", remote: str = "", email: str = "", fresh: str = "", ethiopia: str = "", page: int = 1):
     where, args = [], []
     if q:
-        where.append("(name LIKE ? OR one_liner LIKE ? OR description LIKE ? OR domain LIKE ? OR industry LIKE ?"
-                     " OR REPLACE(REPLACE(LOWER(name),' ',''),'-','') LIKE ?)")
-        args += [f"%{q}%"] * 5 + ["%" + q.lower().replace(" ", "").replace("-", "") + "%"]
-    if status in db.STATUSES:
-        where.append("status=?")
-        args.append(status)
+        where.append("(name ILIKE %s OR one_liner ILIKE %s OR description ILIKE %s OR domain ILIKE %s OR industry ILIKE %s"
+                     " OR REPLACE(REPLACE(LOWER(name),' ',''),'-','') LIKE %s"
+                     " OR EXISTS(SELECT 1 FROM sources s WHERE s.company_id=c.id AND s.name ILIKE %s))")
+        args += [f"%{q}%"] * 5 + ["%" + q.lower().replace(" ", "").replace("-", "") + "%", f"%{q}%"]
     else:
-        where.append("status<>'skip'")
+        where.append("status<>'skip'")  # skipped companies only show up when searched for
     if source:
-        where.append("EXISTS(SELECT 1 FROM sources s WHERE s.company_id=c.id AND s.source=?)")
+        where.append("EXISTS(SELECT 1 FROM sources s WHERE s.company_id=c.id AND s.source=%s)")
         args.append(source)
-    if size in SIZES:
-        where.append("team_size BETWEEN ? AND ?")
-        args += SIZES[size]
     if hiring:
         where.append("hiring=1")
     if remote:
@@ -58,33 +84,42 @@ def index(request: Request, q: str = "", status: str = "", source: str = "", siz
     if email:
         where.append("EXISTS(SELECT 1 FROM signals g WHERE g.company_id=c.id AND g.kind='email')")
     if fresh:
-        where.append("julianday(first_seen) > julianday('now') - 1")
-    clause = " AND ".join(where)
-    con = db.connect()
-    try:
-        total = con.execute(f"SELECT COUNT(*) FROM companies c WHERE {clause}", args).fetchone()[0]
-        last = max(1, -(-total // PER_PAGE))
-        page = min(max(1, page), last)
-        rows = con.execute(f"""SELECT c.*,
-            (SELECT COUNT(*) FROM signals g WHERE g.company_id=c.id AND g.kind='job') jobs,
-            (SELECT GROUP_CONCAT(DISTINCT source) FROM sources s WHERE s.company_id=c.id) found_in,
+        where.append("first_seen > %s")
+        args.append(db.ago(1))
+    if ethiopia:
+        where.append(db.IN_ETHIOPIA)
+    clause, args = " AND ".join(where), [db.clean(a) for a in args]
+    page = min(max(1, page), 1_000_000)
+    listing = f"""WITH c AS (SELECT c.*, ROW_NUMBER() OVER (ORDER BY (status='studied') DESC, (status='interesting') DESC,
+            (SELECT MIN(source)='et_directory' AND MAX(source)='et_directory' FROM sources s WHERE s.company_id=c.id),
+            scanned_at IS NULL, hiring+remote DESC, id DESC) place FROM companies c WHERE {clause}
+            ORDER BY place LIMIT %s OFFSET %s)
+        SELECT c.*, (SELECT COUNT(*) FROM signals g WHERE g.company_id=c.id AND g.kind='job') jobs,
+            (SELECT STRING_AGG(DISTINCT source, ',') FROM sources s WHERE s.company_id=c.id) found_in,
+            (SELECT STRING_AGG(DISTINCT s.name, ', ') FROM sources s WHERE s.company_id=c.id
+                AND LOWER(s.name)<>LOWER(c.name)) also,
             (SELECT hash FROM logos l WHERE l.company_id=c.id) logo
-            FROM companies c WHERE {clause} ORDER BY (status='studied') DESC, (status='interesting') DESC,
-            scanned_at IS NULL, hiring+remote DESC, id DESC LIMIT ? OFFSET ?""",
-                           (*args, PER_PAGE, (page - 1) * PER_PAGE)).fetchall()
-        stats = con.execute("""SELECT COUNT(*) total, SUM(hiring) hiring, SUM(remote) remote,
-            SUM(scanned_at IS NOT NULL AND scan_error IS NULL) scanned,
-            (SELECT COUNT(DISTINCT company_id) FROM findings) studied FROM companies""").fetchone()
-        srcs = [r[0] for r in con.execute("SELECT DISTINCT source FROM sources ORDER BY 1")]
-    finally:
-        con.close()
-    f = dict(q=q, status=status, source=source, size=size, hiring=hiring, remote=remote, email=email, fresh=fresh)
+        FROM c ORDER BY place"""
+    with database() as con:
+        with con.pipeline():  # all four questions in one trip
+            total = con.execute(f"SELECT COUNT(*) FROM companies c WHERE {clause}", args)
+            rows = con.execute(listing, (*args, PER_PAGE, (page - 1) * PER_PAGE))
+            stats = con.execute("""SELECT COUNT(*) total, SUM(hiring) hiring, SUM(remote) remote,
+                COUNT(*) FILTER(WHERE scanned_at IS NOT NULL AND scan_error IS NULL) scanned,
+                (SELECT COUNT(DISTINCT company_id) FROM findings) studied FROM companies""")
+            srcs = con.execute("SELECT DISTINCT source FROM sources ORDER BY 1")
+            total, rows, stats, srcs = total.fetchone()[0], rows.fetchall(), stats.fetchone(), [r[0] for r in srcs]
+        last = max(1, -(-total // PER_PAGE))
+        if page > last:
+            page = last
+            rows = con.execute(listing, (*args, PER_PAGE, (page - 1) * PER_PAGE)).fetchall()
+    f = dict(q=q, source=source, hiring=hiring, remote=remote, email=email, fresh=fresh, ethiopia=ethiopia)
 
     def link(n):
         return "/?" + urlencode({k: v for k, v in f.items() if v} | {"page": n})
 
     return templates.TemplateResponse(request, "index.html", dict(
-        rows=rows, total=total, bad_url=request.query_params.get("bad_url"), stats=stats, f=f, srcs=srcs, sizes=SIZES, statuses=db.STATUSES, page=page,
+        rows=rows, total=total, bad_url=request.query_params.get("bad_url"), stats=stats, f=f, srcs=srcs, page=page,
         first_row=(page - 1) * PER_PAGE + 1, last_row=min(page * PER_PAGE, total),
         numbers=[(n, link(n) if n else None) for n in page_numbers(page, last)] if last > 1 else [],
         prev=link(page - 1) if page > 1 else None, next=link(page + 1) if page < last else None))
@@ -92,37 +127,36 @@ def index(request: Request, q: str = "", status: str = "", source: str = "", siz
 
 @app.get("/company/{cid}")
 def company(request: Request, cid: int):
-    con = db.connect()
-    try:
-        c = con.execute("SELECT * FROM companies WHERE id=?", (cid,)).fetchone()
-        if not c:
-            raise HTTPException(404)
-        signals, findings = {}, {}
-        for s in con.execute("SELECT * FROM signals WHERE company_id=? ORDER BY kind,value", (cid,)):
-            signals.setdefault(s["kind"], []).append(s)
-        for x in con.execute("SELECT * FROM findings WHERE company_id=? ORDER BY id", (cid,)):
-            findings.setdefault(x["kind"], []).append(x)
-        sources = con.execute("SELECT * FROM sources WHERE company_id=?", (cid,)).fetchall()
-        pages = con.execute("SELECT * FROM pages WHERE company_id=? ORDER BY id", (cid,)).fetchall()
-        logo = con.execute("SELECT hash,origin,source_url FROM logos WHERE company_id=? AND data IS NOT NULL",
-                           (cid,)).fetchone()
-    finally:
-        con.close()
+    with database() as con, con.pipeline():
+        found = {name: con.execute(sql, (cid,)) for name, sql in {
+            "company": "SELECT * FROM companies WHERE id=%s",
+            "signals": "SELECT * FROM signals WHERE company_id=%s ORDER BY kind,value",
+            "findings": "SELECT * FROM findings WHERE company_id=%s ORDER BY id",
+            "sources": "SELECT * FROM sources WHERE company_id=%s ORDER BY id",
+            "pages": "SELECT * FROM pages WHERE company_id=%s ORDER BY id",
+            "logo": "SELECT hash FROM logos WHERE company_id=%s AND data IS NOT NULL"}.items()}
+        found = {name: cur.fetchall() for name, cur in found.items()}
+    if not found["company"]:
+        raise HTTPException(404)
+    c, logo, sources, pages = found["company"][0], next(iter(found["logo"]), None), found["sources"], found["pages"]
+    also = sorted({s["name"] for s in sources if s["name"] and s["name"].lower() != c["name"].lower()})
+    signals, findings = {}, {}
+    for s in found["signals"]:
+        signals.setdefault(s["kind"], []).append(s)
+    for x in found["findings"]:
+        findings.setdefault(x["kind"], []).append(x)
     return templates.TemplateResponse(request, "company.html", dict(
-        c=c, signals=signals, findings=findings, sources=sources, pages=pages, logo=logo, statuses=db.STATUSES))
+        c=c, signals=signals, findings=findings, sources=sources, pages=pages, logo=logo, also=also, statuses=db.STATUSES))
 
 
 @app.get("/logo/{cid}")
 def logo_image(cid: int):
-    con = db.connect()
-    try:
-        row = con.execute("SELECT data, mime FROM logos WHERE company_id=? AND data IS NOT NULL", (cid,)).fetchone()
-    finally:
-        con.close()
+    with database() as con:
+        row = con.execute("SELECT data, mime FROM logos WHERE company_id=%s AND data IS NOT NULL", (cid,)).fetchone()
     if not row:
         raise HTTPException(404)
     return Response(row["data"], media_type=row["mime"], headers={
-        "Cache-Control": "max-age=31536000, immutable",  # the page adds ?v=hash, so a new logo gets a new address
+        "Cache-Control": "private, max-age=31536000, immutable",  # the page adds ?v=hash, so a new logo gets a new address
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"})  # SVGs can hold scripts
 
@@ -135,11 +169,55 @@ async def read_form(request):
 
 
 def add_company(url):
-    con = db.connect()
-    try:
+    with database() as con:
         return resolve.add(con, url)
-    finally:
-        con.close()
+
+
+def save_company(cid, status, notes):
+    with database() as con:
+        con.execute("UPDATE companies SET status=%s, notes=%s WHERE id=%s", (status, db.clean(notes), cid))
+
+
+def try_password(ip, attempt):
+    with database() as con:
+        return auth.check_password(con, ip, attempt)
+
+
+@app.get("/login")
+def login_page(request: Request):
+    return templates.TemplateResponse(request, "login.html", {"error": None})
+
+
+@app.post("/login")
+async def login(request: Request):
+    form = await read_form(request)
+    # On Vercel this header is set by Vercel itself; elsewhere anyone could forge it.
+    ip = (request.headers.get("x-real-ip") if auth.hosted() else None) or (request.client.host if request.client else "")
+    ok = bool(auth.password()) and await run_in_threadpool(try_password, ip, form.get("password", [""])[0])
+    if not ok:
+        error = "Too many wrong passwords. Try again in 15 minutes." if ok is None else "Wrong password."
+        return templates.TemplateResponse(request, "login.html", {"error": error}, status_code=429 if ok is None else 401)
+    response = RedirectResponse("/", 303)
+    response.set_cookie(auth.COOKIE, auth.new_cookie(), max_age=auth.DAYS * 86400, httponly=True,
+                        secure=auth.hosted(), samesite="lax")
+    return response
+
+
+def add_companies(text, ethiopian):
+    with database() as con:
+        return resolve.add_many(con, text, ethiopian)
+
+
+@app.get("/add-many")
+def add_many_page(request: Request):
+    return templates.TemplateResponse(request, "add.html", {"result": None})
+
+
+@app.post("/add-many")
+async def add_many(request: Request):
+    form = await read_form(request)
+    result = await run_in_threadpool(add_companies, form.get("companies", [""])[0], "ethiopia" in form)
+    return templates.TemplateResponse(request, "add.html", {"result": result})
 
 
 @app.post("/add")
@@ -155,11 +233,5 @@ async def update(request: Request, cid: int):
     status = form.get("status", [""])[0]
     if status not in db.STATUSES:
         raise HTTPException(422, "bad status")
-    con = db.connect()
-    try:
-        with con:
-            con.execute("UPDATE companies SET status=?, notes=? WHERE id=?",
-                        (status, form.get("notes", [""])[0], cid))
-    finally:
-        con.close()
+    await run_in_threadpool(save_company, cid, status, form.get("notes", [""])[0])
     return RedirectResponse(f"/company/{cid}", 303)
