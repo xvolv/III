@@ -27,6 +27,12 @@ CAREERS = re.compile(r"careers?\b|\bjobs\b|vacanc|open (?:roles|positions)|join 
 JOB_PATH = re.compile(r"/(?:careers?|jobs?|vacanc(?:y|ies)|positions?|openings?|roles?|opportunities)/[^/]+", re.I)
 NOT_A_JOB = re.compile(r"general[- ]application|/apply/?$|/(?:page|category|tag|department|location)s?/|privacy|terms|benefits|culture|\.(?:pdf|png|jpe?g|webp|svg|js|css)$", re.I)
 JOB_WORDS = re.compile(r"responsibilit|requirement|qualification|what you.ll do|about the role|job description|years of experience", re.I)
+MAX_PRODUCTS = 8
+# Single products, or else finished work, or else services. The first group is what a company builds most plainly.
+PRODUCT_PATHS = [re.compile(rf"^(?:/[a-z]{{2}}(?:-[a-z]{{2}})?)?/(?:{x})/([^/]+)/?$", re.I) for x in (
+    "(?:our-)?products?|platform|apps", "(?:our-)?(?:projects?|portfolio|work)|case-stud(?:y|ies)", "(?:our-)?(?:solutions?|services?)|features?")]
+NOT_A_PRODUCT = re.compile(r"^(?:\d+|all|page|index|overview|category|tag|pricing|contact|demo|login|sign-?up|search|faq|case-stud(?:y|ies)|portfolio)(?:\.\w+)?$|\.(?:pdf|png|jpe?g|webp|svg|zip)$", re.I)
+VAGUE_LABEL = re.compile(r"\b(?:more|view|see|read|explore|details|discover|visit|click|get started|case study|try|demo|book|go to|check)\b|[→>]", re.I)
 MAX_BYTES = 3_000_000
 EMAIL_RE = re.compile(r"\b[a-z0-9][a-z0-9._+-]*@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b", re.I)
 ATS = {
@@ -50,6 +56,7 @@ class Page(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.links, self.out, self.chunks, self.title, self._skip, self._title = [], [], [], "", 0, False
         self.labels, self._link = {}, None  # the words on each link
+        self.about = ""  # the site's own one-sentence summary, written for search engines
         self.feed(markup)
         lines = (re.sub(r"\s+", " ", x).strip() for x in "".join(self.out).split("\n"))
         self.text = "\n".join(x for x in lines if x)
@@ -59,6 +66,10 @@ class Page(HTMLParser):
             self._skip += 1
         elif tag == "title" and not self._skip:
             self._title = True
+        elif tag == "meta" and not self.about:
+            a = dict(attrs)
+            if (a.get("name") or a.get("property") or "").lower() in ("description", "og:description"):
+                self.about = re.sub(r"\s+", " ", a.get("content") or "").strip()[:400]
         elif tag == "a" and (href := dict(attrs).get("href")):
             self.links.append(href.strip())
             self._link = href.strip()
@@ -270,6 +281,31 @@ def job_on_page(url, markup, sure=True):
     return title, re.sub(r"\s+", " ", date[0]).replace(" | ", " ") if date else ""
 
 
+def product_links(pages, domain):
+    """(kind, {address: (name, is it only guessed from the address)}) of what the (url, page) pairs link to.
+    The kind is "product", or "project" for finished work and customer stories."""
+    groups = [{} for _ in PRODUCT_PATHS]
+    for base, page in pages:
+        for link in page.links:
+            try:
+                target = urldefrag(urljoin(base, link))[0].split("?")[0].rstrip("/")
+                path = unquote(urlsplit(target).path)
+            except ValueError:
+                continue
+            for group, rx in zip(groups, PRODUCT_PATHS):
+                m = rx.match(path)
+                if not m or NOT_A_PRODUCT.search(m[1]) or not same_site(db.host_of(target), domain):
+                    continue
+                label = re.sub(r"\s+", " ", page.labels.get(link, "")).strip()
+                label = re.sub(r"^(.{2,}?)(?: \1)+(?: .*)?$", r"\1", label)  # the same link in the menu and the page
+                good = 2 <= len(label) <= 45 and not VAGUE_LABEL.search(label)
+                name = plain_letters(label if good else re.sub(r"[-_]+", " ", re.sub(r"\.\w+$", "", m[1])))
+                if good or target not in group:
+                    group[target] = name[:1].upper() + name[1:], not good
+    n = next((i for i, g in enumerate(groups) if g), 0)
+    return "project" if n == 1 else "product", dict(list(groups[n].items())[:MAX_PRODUCTS])
+
+
 def yc_page(http, url):
     """Founders and jobs from the company's public YC profile."""
     _, markup = fetch(http, url)
@@ -304,6 +340,8 @@ def scan_company(company, yc_url=None):
 
         try:
             start = company["website"] if "://" in company["website"] else "https://" + company["website"]
+            if any(rx.match(urlsplit(start).path) for rx in PRODUCT_PATHS):
+                start = urljoin(start, "/")  # a directory linked to one product, not to the company
             if not allowed(start):
                 raise ValueError("robots.txt disallows")
             home, markup = fetch(http, start)
@@ -324,6 +362,25 @@ def scan_company(company, yc_url=None):
                     add(*s, url)
         except (httpx.HTTPError, httpx.InvalidURL, ValueError) as e:
             error = f"{type(e).__name__}: {e}"[:200]
+        if not error:
+            if len(first.about) >= 30:
+                add("summary", first.about, "", home)
+            seen = {p.about for _, _, _, p in todo}  # a sentence repeated on every page says nothing about one product
+            made, found = product_links([(u, p) for k, u, _, p in todo if k in ("home", "product")], domain)
+            for target, (name, guessed) in found.items():
+                about = ""
+                try:
+                    if allowed(target):
+                        time.sleep(0.3)
+                        page = Page(fetch(http, target)[1])
+                        about = page.about
+                        title = plain_letters(re.split(r"\s[|–—·-]\s|: ", page.title.strip())[0])
+                        if guessed and 2 <= len(title) <= 45 and set(title.lower().split()) & set(name.lower().split()):
+                            name = title  # its own spelling
+                except (httpx.HTTPError, ValueError):
+                    pass
+                add(made, name, "" if about in seen else about, target)
+                seen.add(about)
         if not error and not any(k == "ats" for k, _ in signals):
             for kind, url, m, page in todo:
                 if kind != "careers":

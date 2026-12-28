@@ -1,31 +1,138 @@
 {% extends "base.html" %}{% block title %}{{ c.name }}{% endblock %}{% block body %}
-<a class="btn" id="back" href="/">← Back to companies</a>
+<style>
+main{padding-top:0}
+.back{position:fixed;z-index:6;top:36px;left:calc((100vw - 1320px)/2 - 44px);display:grid;place-items:center;width:44px;height:44px;border:1px solid #e00000;background:#fff;color:#e00000}
+.back:hover{background:#e00000;color:#fff}
+.back:focus-visible{outline:2px solid #111;outline-offset:2px}
+@media(max-width:1440px){.back{left:16px}main{padding-left:76px}}
+@media(max-width:700px){.back{position:static;width:38px;height:38px;margin-top:16px}main{padding-left:16px}.back+script+.hero{padding-top:16px}}
+.hero{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 24px;align-items:center;padding:36px 0 32px}
+.hero .logo{width:92px;height:92px;padding:10px;border:1px solid var(--line);font-size:34px}
+.hero h1{margin:0;font-size:clamp(28px,3.2vw,42px);line-height:1.1;letter-spacing:-.03em}
+.hero p{margin:8px 0 0;max-width:68ch;font-size:17px;line-height:1.45;color:#444}
+.hero p.small{font-size:13px;color:var(--dim)}
+.links{display:grid;grid-template-columns:repeat(2,230px);gap:6px;margin:0;padding:0;list-style:none}
+.links.few{grid-template-columns:260px}
+.links a{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border:1px solid #cbd5e6;color:#0a4bc2;font-size:14px;text-decoration:none}
+.links a:hover{border-color:#0a4bc2;background:#f5f8ff}
+.links a:focus-visible{outline:2px solid #0a4bc2;outline-offset:2px}
+.links svg{flex:none}
+.links span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.facts{display:flex;flex-wrap:wrap;margin:0 0 32px;border:1px solid #e00000}
+.facts div{flex:1 1 150px;padding:14px 18px;box-shadow:-1px -1px 0 var(--line)}
+.facts{overflow:hidden}
+.facts dt{font-size:13px;color:var(--dim)}
+.facts dd{margin:2px 0 0;font-weight:600;line-height:1.35}
+.facts dd::first-letter{text-transform:uppercase}
+.state{border:0;margin:22px 0 0;padding:0}
+.state legend{padding:0;margin-bottom:8px;font-weight:700;font-size:17px}
+.state>div{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid #ccc;border-width:1px 0 0 1px}
+.state label{position:relative;cursor:pointer}
+.state input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.state label span{display:block;padding:7px 4px;text-align:center;font-size:14px;border:1px solid #ccc;border-width:0 1px 1px 0}
+.state label:hover span{background:#fff5f5;color:#c00000}
+.state input:checked+span{background:#e00000;color:#fff;font-weight:600}
+.state input:focus-visible+span{outline:2px solid #111;outline-offset:-3px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips a{padding:3px 10px;border:1px solid #ccc;color:var(--ink);font-size:14px;text-decoration:none}
+.cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.cells a{padding:8px 10px;border:1px solid #ccc;color:var(--ink);font-size:14px;line-height:1.4;text-decoration:none}
+.chips a:hover,.cells a:hover{border-color:#e00000;color:#c00000}
+.cells b{display:block}.cells span{color:var(--dim)}
+.reads{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;font-size:14px}
+.reads summary{padding:6px 10px;border:1px solid #ccc;cursor:pointer;list-style:none;text-align:center}
+.reads summary::-webkit-details-marker{display:none}
+.reads summary:hover{border-color:#e00000;color:#c00000}
+.reads details[open]{grid-column:1/-1}
+.reads details[open] summary{margin-bottom:8px;border-color:#e00000;background:#e00000;color:#fff}
+.said{margin-top:8px;font-size:14px}.said summary{cursor:pointer;color:var(--dim)}
+.builds{margin:0 0 40px}
+.builds>h2{margin:0 0 10px;font-size:24px;letter-spacing:-.02em}
+.builds h3{margin:22px 0 10px;font-size:15px}
+.lead{max-width:80ch;margin:0;font-size:18px;line-height:1.55}
+.builds details{margin-top:8px;max-width:90ch}.builds summary{cursor:pointer;color:#c00000}
+.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
+.items a{display:block;padding:14px 16px;border:1px solid #e00000;color:var(--ink);text-decoration:none}
+.items a:hover{background:#fff5f5}
+.items b{display:block;font-size:17px;margin-bottom:4px}
+.items span{color:#555;font-size:14px;line-height:1.5}
+.panels ul{padding:0;list-style:none}
+.panels li{padding:8px 0;border-bottom:1px solid var(--line)}
+.panels li a:not(.small){text-decoration:none}
+.panels li a:not(.small):hover{color:#e00000;text-decoration:underline}
+.panels a.small{color:var(--dim)}
+.panels textarea,.keep{border-radius:0}
+.keep{background:#e00000;border-color:#e00000;color:#fff;font-weight:600;padding:7px 18px}
+.keep:hover{background:#b80000;border-color:#b80000}
+@media(max-width:900px){.hero{grid-template-columns:auto minmax(0,1fr);padding:24px 0}.hero .logo{width:64px;height:64px;padding:6px}.links,.links.few{grid-column:1/-1;margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}}
+@media(max-width:560px){.facts div{flex-basis:45%}}
+</style>
+<a class="back" id="back" href="/" title="Back to companies" aria-label="Back to companies"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M10 4 3 11l7 7M3 11h16"/></svg></a>
 <script>try{const u=sessionStorage.getItem("list");if(u&&u.startsWith("/?"))document.getElementById("back").href=u}catch(e){}</script>
-<div class="head">{% if logo %}<img class="logo big" src="/logo/{{ c.id }}?v={{ logo.hash }}" alt="{{ c.name }} logo" width="72" height="72">{% else %}<span class="logo big" title="No logo found" aria-hidden="true">{{ c.name[:1]|upper }}</span>{% endif %}<h1>{{ c.name }}</h1></div>
-{% if also %}<p class="dim">Also listed as {{ also|join(', ') }}</p>{% endif %}
-<p>{{ c.one_liner or '' }}</p>
-<p class="dim">{% if c.website %}<a href="{{ c.website|safe_url }}" rel="noreferrer">{{ c.domain }}</a> · {% endif %}{% if c.team_range or c.team_size %}{{ c.team_range or c.team_size }} people · {% endif %}{{ c.location or 'location unknown' }}{% if c.industry %} · {{ c.industry }}{% endif %}{% if c.stage %} · {{ c.stage }}{% endif %}</p>
+<header class="hero">
+{% if logo %}<img class="logo" src="/logo/{{ c.id }}?v={{ logo.hash }}" alt="" width="92" height="92">{% else %}<span class="logo" title="No logo found" aria-hidden="true">{{ c.name[:1]|upper }}</span>{% endif %}
+<div><h1>{{ c.name }}</h1>{% if c.one_liner %}<p>{{ c.one_liner }}</p>{% endif %}{% if also %}<p class="small">Also listed as {{ also|join(', ') }}</p>{% endif %}</div>
+{% set icons = {
+'website': '<g fill="none" stroke="#e00000" stroke-width="1.8"><circle cx="12" cy="12" r="10.5"/><ellipse cx="12" cy="12" rx="4.6" ry="10.5"/><path d="M1.5 12h21M3 6.5h18M3 17.5h18"/></g>',
+'linkedin': '<path fill="#0a66c2" d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/>',
+'x': '<path fill="#111" d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z"/>',
+'github': '<path fill="#111" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>',
+'email': '<g fill="none" stroke="#e00000" stroke-width="1.8"><rect x="1.5" y="4" width="21" height="16" rx="2"/><path d="m2 6 10 8L22 6"/></g>',
+'community': '<path fill="#5865f2" d="M4 2h16a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-7l-6 5v-5H4a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3zm3 6v2h10V8zm0 4v2h7v-2z"/>'} %}
+{% set labels = {'website': 'Website', 'linkedin': 'LinkedIn', 'x': 'X', 'github': 'GitHub', 'email': 'Email', 'community': 'Discord'} %}
+{% if contacts %}<ul class="links{{ ' few' if contacts|length < 3 }}" aria-label="Contacts">
+{% for kind, url, text in contacts %}<li><a href="{{ url if kind == 'email' else url|safe_url }}"{% if kind != 'email' %} target="_blank" rel="noopener noreferrer"{% endif %} title="{{ text }}" aria-label="{{ labels[kind] }}: {{ text }}"><svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true">{{ icons[kind]|safe }}</svg><span>{{ text|replace('linkedin.com/company/', '') if kind == 'linkedin' else text }}</span>{% if kind != 'email' %}<svg width="13" height="13" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M7 2.5H3.5a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V11M10.5 2.5h5v5M15 3 8 10"/></svg>{% endif %}</a></li>
+{% endfor %}</ul>{% endif %}
+</header>
+<dl class="facts">
+{% for label, value in (('Open jobs', signals.job|length if signals.job else 'None found' if c.scanned_at else 'Not checked yet'), ('Remote', 'Mentioned' if c.remote else 'Not mentioned' if c.scanned_at else ''), ('Team', c.team_range or c.team_size), ('Location', c.location), ('Industry', (c.industry or '')|replace(' -> ', ' / ')), ('Stage', c.stage)) %}{% if value %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endif %}{% endfor %}
+</dl>
+{% set does = findings.fact|selectattr('topic','equalto','What they do')|map(attribute='text')|first if findings.fact else none %}
+{% set summary = signals.summary[0].value if signals.summary else none %}
+{% set lead = does or summary or c.description or c.one_liner %}
+<section class="builds"><h2>What they build</h2>
+{% if lead %}<p class="lead">{{ lead|truncate(500) }}</p>{% else %}<p class="dim">{{ 'Their website does not say it in words the app could read. Open the pages below.' if c.scanned_at and not c.scan_error else 'Not known yet, because their website has not been read.' }}</p>{% endif %}
+{% if c.description and (c.description != lead or c.description|length > 500) %}<details><summary>Longer description</summary><pre>{{ c.description }}</pre></details>{% endif %}
+{% for k, t in (('product','Products and services'),('project','Projects and customers')) %}{% if signals[k] %}<h3>{{ t }}</h3><div class="items">{% for s in signals[k]|sort(attribute='id') %}<a href="{{ s.source_url|safe_url }}" rel="noreferrer"><b>{{ s.value }}</b>{% if s.detail %}<span>{{ s.detail|truncate(170) }}</span>{% endif %}</a>{% endfor %}</div>{% endif %}{% endfor %}
+</section>
 {% macro signal_lists(kinds) %}{% for k,t in kinds %}{% if signals[k] %}<h2>{{ t }}{% if signals[k]|length > 5 %} <span class="dim small">{{ signals[k]|length }}</span>{% endif %}</h2><ul class="scroll">
-{% for s in signals[k] %}<li>{% if s.value.startswith('https://') %}<a href="{{ s.value }}" rel="noreferrer">{{ s.value }}</a>{% else %}{{ s.value }}{% endif %} <span class="dim">{{ s.detail }}</span> <a class="small" href="{{ s.source_url|safe_url }}" rel="noreferrer">source</a></li>{% endfor %}</ul>{% endif %}{% endfor %}{% endmacro %}
-{% macro description() %}{% if c.description %}<h2>Their description</h2><pre>{{ c.description }}</pre>{% endif %}{% endmacro %}
+{% for s in signals[k] %}<li>{% if s.value.startswith('https://') %}<a href="{{ s.value }}" rel="noreferrer">{{ s.value|replace('https://www.','')|replace('https://','') }}</a>{% else %}{{ s.value }}{% endif %} <span class="dim">{{ s.detail }}</span> <a class="small" href="{{ s.source_url|safe_url }}" rel="noreferrer">source</a></li>{% endfor %}</ul>{% endif %}{% endfor %}{% endmacro %}
 {% macro pages_read() %}<h2>Pages read</h2>{% if c.scan_error %}<p>Last scan failed: {{ c.scan_error }}</p>{% endif %}
-{% for p in pages %}<details class="row"><summary>{{ p.kind }}: {{ p.title or p.url }} <span class="dim small">read {{ p.fetched_at[:10] }}</span></summary><a href="{{ p.url|safe_url }}" rel="noreferrer">{{ p.url }}</a><pre class="scroll">{{ p.text }}</pre></details>{% else %}<p class="dim">Website not read yet.</p>{% endfor %}{% endmacro %}
+{% if pages %}<div class="reads">{% endif %}{% for p in pages %}<details><summary title="{{ p.title or p.url }}">{{ p.kind|capitalize }}</summary><b>{{ p.title or p.url }}</b> <span class="dim small">read {{ p.fetched_at[:10] }}</span><br><a href="{{ p.url|safe_url }}" rel="noreferrer">{{ p.url }}</a><pre class="scroll">{{ p.text }}</pre></details>{% else %}<p class="dim">Website not read yet.</p>{% endfor %}{% if pages %}</div>{% endif %}{% endmacro %}
 <div class="grid panels">
 <section>
 <h2>Your notes</h2>
-<form method="post"><textarea name="notes" aria-label="Notes" placeholder="Your notes">{{ c.notes }}</textarea>
-<div class="save"><select name="status" aria-label="Status">{% for s in statuses %}<option {{ 'selected' if c.status==s }}>{{ s }}</option>{% endfor %}</select><button>Save</button></div></form>
-{{ signal_lists((('person','People'),('email','Email addresses'),('linkedin','LinkedIn'),('x','X'),('github','GitHub accounts they link to'),('community','Community'))) }}
-<h2>Found in</h2>{% for s in sources %}<div class="row"><a href="{{ s.url|safe_url }}" rel="noreferrer">{{ s.source|source }}</a> <span class="dim small">last seen {{ s.seen_at[:10] }}</span>{% if s.excerpt %}<pre class="scroll">{{ s.excerpt }}</pre>{% endif %}</div>{% endfor %}
+<form method="post" id="mine"><textarea name="notes" aria-label="Notes" placeholder="Your notes">{{ c.notes }}</textarea>
+<button class="keep">Save notes</button>
+<fieldset class="state"><legend>Where you are with them <span id="saved" class="dim small" role="status"></span></legend><div>
+{% for s, hint in (('new','Not looked at yet'),('interesting','Moves near the top of your list'),('studied','Study is done, first in your list'),('contacted','You wrote to them'),('replied','They answered'),('skip','Hidden from your list')) %}<label title="{{ hint }}"><input type="radio" name="status" value="{{ s }}" {{ 'checked' if c.status==s }}><span>{{ s|capitalize }}</span></label>{% endfor %}
+</div></fieldset></form>
+{{ signal_lists((('email','Other email addresses'),('linkedin','Other LinkedIn pages'),('x','Other X accounts'),('github','Other GitHub accounts they link to'),('community','Other community links'))) }}
+{% if signals.person %}<h2>People</h2><div class="cells">{% for s in signals.person %}<a href="{{ s.source_url|safe_url }}" rel="noreferrer"><b>{{ s.value }}</b><span>{{ s.detail }}</span></a>{% endfor %}</div>{% endif %}
+<h2>Found in</h2><div class="chips">{% for s in sources %}<a href="{{ s.url|safe_url }}" rel="noreferrer" title="Last seen {{ s.seen_at[:10] }}">{{ s.source|source }}{% if s.name and sources|selectattr('source','equalto',s.source)|list|length > 1 %}: {{ s.name }}{% endif %}</a>{% endfor %}</div>
+{% for s in sources if s.excerpt %}<details class="said"><summary>What {{ s.source|source }} says</summary><pre class="scroll">{{ s.excerpt }}</pre></details>{% endfor %}
 </section>
 <section>
 {% for k,t in (('fact','Verified facts'),('observation','Observations'),('hypothesis','Hypotheses (not confirmed)'),('proposal','What you could build or offer')) %}{% if findings[k] %}<h2>{{ t }}</h2>
 {% for x in findings[k] %}<div class="row"><strong>{{ x.topic }}</strong>: {{ x.text }}{% if x.quote %}<blockquote>“{{ x.quote }}”</blockquote>{% endif %}{% if x.source_url %}<a class="small" href="{{ x.source_url|safe_url }}" rel="noreferrer">source</a> <span class="dim small">checked {{ x.created_at[:10] }}</span>{% endif %}</div>{% endfor %}{% endif %}{% endfor %}
-{% if not findings %}{{ description() }}{% if not c.description %}<h2>Their description</h2><p class="dim">No description yet.</p>{% endif %}{{ pages_read() }}{% endif %}
+{% if not findings %}{{ pages_read() }}{% endif %}
 </section>
 <section>
-{{ signal_lists((('job','Open jobs'),('ats','Job board'),('website_tech','Detected on their website'))) }}
-{% if findings %}{{ description() }}{{ pages_read() }}{% elif not (signals.job or signals.ats or signals.website_tech) %}<h2>Open jobs</h2><p class="dim">None found{{ '' if c.scanned_at else ' yet. Website not read' }}.</p>{% endif %}
+{{ signal_lists((('job','Open jobs'),('ats','Job board'))) }}
+{% if signals.website_tech %}<h2>Detected on their website</h2><div class="chips">{% for s in signals.website_tech %}<a href="{{ s.source_url|safe_url }}" rel="noreferrer">{{ s.value }}</a>{% endfor %}</div>{% endif %}
+{% if findings %}{{ pages_read() }}{% elif not (signals.job or signals.ats or signals.website_tech) %}<h2>Open jobs</h2><p class="dim">None found{{ '' if c.scanned_at else ' yet. Website not read' }}.</p>{% endif %}
 </section>
 </div>
+<script>
+const mine=document.getElementById("mine"),saved=document.getElementById("saved");
+mine.addEventListener("change",async e=>{
+  if(e.target.name!=="status")return;
+  saved.textContent="Saving…";
+  try{
+    const r=await fetch(location.pathname,{method:"POST",body:new URLSearchParams(new FormData(mine))});
+    if(!r.ok||r.url.endsWith("/login"))throw 0;
+    saved.textContent="Saved";
+  }catch{saved.textContent="Not saved. Reload the page and try again."}
+});
+</script>
 {% endblock %}

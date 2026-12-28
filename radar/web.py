@@ -1,6 +1,8 @@
 """The website: runs on this computer and on Vercel."""
+import re
 import threading
 from contextlib import contextmanager
+from difflib import SequenceMatcher
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
@@ -67,15 +69,20 @@ def page_numbers(page, last):
 
 
 @app.get("/")
-def index(request: Request, q: str = "", source: str = "", hiring: str = "", remote: str = "", email: str = "", fresh: str = "", ethiopia: str = "", page: int = 1):
+def index(request: Request, q: str = "", source: str = "", hiring: str = "", remote: str = "", email: str = "", fresh: str = "", ethiopia: str = "", page: int = 1, status: str = ""):
     where, args = [], []
     if q:
         where.append("(name ILIKE %s OR one_liner ILIKE %s OR description ILIKE %s OR domain ILIKE %s OR industry ILIKE %s"
                      " OR REPLACE(REPLACE(LOWER(name),' ',''),'-','') LIKE %s"
-                     " OR EXISTS(SELECT 1 FROM sources s WHERE s.company_id=c.id AND s.name ILIKE %s))")
-        args += [f"%{q}%"] * 5 + ["%" + q.lower().replace(" ", "").replace("-", "") + "%", f"%{q}%"]
-    else:
+                     " OR EXISTS(SELECT 1 FROM sources s WHERE s.company_id=c.id AND s.name ILIKE %s)"
+                     " OR EXISTS(SELECT 1 FROM signals g WHERE g.company_id=c.id AND g.kind IN ('product','summary')"
+                     " AND (g.value ILIKE %s OR g.detail ILIKE %s)))")
+        args += [f"%{q}%"] * 5 + ["%" + q.lower().replace(" ", "").replace("-", "") + "%"] + [f"%{q}%"] * 3
+    elif status != "skip":
         where.append("status<>'skip'")  # skipped companies only show up when searched for
+    if status in db.STATUSES:
+        where.append("status=%s")
+        args.append(status)
     if source:
         where.append("EXISTS(SELECT 1 FROM sources s WHERE s.company_id=c.id AND s.source=%s)")
         args.append(source)
@@ -97,6 +104,8 @@ def index(request: Request, q: str = "", source: str = "", hiring: str = "", rem
             scanned_at IS NULL, hiring+remote DESC, id DESC) place FROM companies c WHERE {clause}
             ORDER BY place LIMIT %s OFFSET %s)
         SELECT c.*, (SELECT COUNT(*) FROM signals g WHERE g.company_id=c.id AND g.kind='job') jobs,
+            (SELECT STRING_AGG(value, ', ' ORDER BY id) FROM signals g WHERE g.company_id=c.id AND g.kind='product') products,
+            (SELECT value FROM signals g WHERE g.company_id=c.id AND g.kind='summary' LIMIT 1) summary,
             (SELECT STRING_AGG(DISTINCT source, ',') FROM sources s WHERE s.company_id=c.id) found_in,
             (SELECT STRING_AGG(DISTINCT s.name, ', ') FROM sources s WHERE s.company_id=c.id
                 AND LOWER(s.name)<>LOWER(c.name)) also,
@@ -115,13 +124,13 @@ def index(request: Request, q: str = "", source: str = "", hiring: str = "", rem
         if page > last:
             page = last
             rows = con.execute(listing, (*args, PER_PAGE, (page - 1) * PER_PAGE)).fetchall()
-    f = dict(q=q, source=source, hiring=hiring, remote=remote, email=email, fresh=fresh, ethiopia=ethiopia)
+    f = dict(q=q, status=status if status in db.STATUSES else "", source=source, hiring=hiring, remote=remote, email=email, fresh=fresh, ethiopia=ethiopia)
 
     def link(n):
         return "/?" + urlencode({k: v for k, v in f.items() if v} | {"page": n})
 
     return templates.TemplateResponse(request, "index.html", dict(
-        rows=rows, total=total, bad_url=request.query_params.get("bad_url"), stats=stats, f=f, srcs=srcs, page=page,
+        rows=rows, total=total, bad_url=request.query_params.get("bad_url"), stats=stats, f=f, statuses=db.STATUSES, srcs=srcs, page=page,
         first_row=(page - 1) * PER_PAGE + 1, last_row=min(page * PER_PAGE, total),
         numbers=[(n, link(n) if n else None) for n in page_numbers(page, last)] if last > 1 else [],
         prev=link(page - 1) if page > 1 else None, next=link(page + 1) if page < last else None))
@@ -147,7 +156,26 @@ def company(request: Request, cid: int):
         signals.setdefault(s["kind"], []).append(s)
     for x in found["findings"]:
         findings.setdefault(x["kind"], []).append(x)
+    # The header shows one link of each kind: the account named most like the company, and an address that is not just
+    # for support. The others stay in the list below, taken out of it here so that nothing is shown twice.
+    names = [n.lower().replace(" ", "-") for n in (c["name"], (c["domain"] or "").rsplit(".", 1)[0]) if n]
+
+    def likeness(s):
+        account = s["value"].rstrip("/").rsplit("/", 1)[-1].lower()
+        return max((SequenceMatcher(None, account, n).ratio() for n in names), default=0)
+
+    def for_support(s):
+        return s["value"].lower().startswith(("support", "help", "privacy", "legal", "abuse", "security", "noreply", "no-reply"))
+
+    contacts = [("website", c["website"], c["domain"])] if c["website"] else []
+    for kind in ("linkedin", "x", "github", "email", "community"):
+        if found_here := signals.get(kind):
+            best = min(found_here, key=for_support) if kind == "email" else max(found_here, key=likeness)
+            found_here.remove(best)
+            url = best["value"]
+            contacts.append((kind, "mailto:" + url if kind == "email" else url, re.sub(r"^https?://(www\.)?", "", url)))
     return templates.TemplateResponse(request, "company.html", dict(
+        contacts=contacts,
         c=c, signals=signals, findings=findings, sources=sources, pages=pages, logo=logo, also=also, statuses=db.STATUSES))
 
 

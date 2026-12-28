@@ -120,7 +120,7 @@ class RadarTest(unittest.TestCase):
         scan.save(self.con, 1, [("https://acme.io/", "home", "Acme", "Anvils")], {("email", "hi@acme.io"): ("", "https://acme.io/")}, None)
         http = self.site()
         for query, n in (("", 1), ("?q=ANVILS&source=yc&hiring=1&email=1&fresh=1", 1), ("?page=99", 1),
-                         ("?remote=1", 0), ("?q=%00zz", 0)):
+                         ("?remote=1", 0), ("?q=%00zz", 0), ("?status=new", 1), ("?status=contacted", 0), ("?status=skip", 0), ("?status=bogus", 1)):
             r = http.get("/" + query)
             self.assertEqual((r.status_code, r.text.count('class="row"')), (200, n), query)
         page = http.get("/company/1").text
@@ -132,6 +132,7 @@ class RadarTest(unittest.TestCase):
         self.assertEqual(http.post("/company/1", data={"status": "skip", "notes": "n"}).status_code, 303)
         self.assertEqual(tuple(self.con.execute("SELECT status, notes FROM companies").fetchone()), ("skip", "n"))
         self.assertEqual([http.get(u).text.count('class="row"') for u in ("/", "/?q=anvils")], [0, 1])
+        self.assertEqual([http.get(u).text.count('class="row"') for u in ("/?status=skip", "/?status=new")], [1, 0])
         self.assertEqual(http.post("/company/1", data={"status": "new"}, headers={"origin": "https://evil.com"}).status_code, 403)
 
     def test_login(self):
@@ -351,6 +352,23 @@ class RadarTest(unittest.TestCase):
             self.assertEqual([tuple(r) for r in con.execute("SELECT name, domain FROM companies WHERE domain LIKE '%.et' ORDER BY domain")],
                              [("Abay Soft PLC", "abay.et"), ("Nile", "nile.et"), ("Nile", "nile2.et")])
         self.assertGreater(len(list(discover.et_linkedin())), 700)
+
+    def test_products(self):
+        home = scan.Page("""<meta name="description" content="We build payment apps for banks in Ethiopia.">
+            <a href="/products/star-pay">StarPay</a><a href="/products/star-pay">StarPay</a><a href="/products/tele-tv">Learn more</a>
+            <a href="/products">Products</a><a href="/products/all">All</a><a href="/work/bank">Bank</a><a href="https://other.io/products/x">X</a>""")
+        self.assertEqual(home.about, "We build payment apps for banks in Ethiopia.")
+        self.assertEqual(scan.product_links([("https://acme.io/", home)], "acme.io"), ("product", {
+            "https://acme.io/products/star-pay": ("StarPay", False), "https://acme.io/products/tele-tv": ("Tele tv", True)}))
+        work = scan.Page('<a href="/case-studies/weave">Weave</a>')
+        self.assertEqual(scan.product_links([("https://acme.io/", work)], "acme.io")[0], "project")
+        self.add()
+        scan.save(self.con, 1, [], {("summary", home.about): ("", "https://acme.io/"),
+                                    ("product", "StarPay"): ("Takes card payments", "https://acme.io/products/star-pay")}, None)
+        http = self.site()
+        self.assertIn("StarPay", http.get("/?q=card+payments").text)
+        page = http.get("/company/1").text
+        self.assertLess(page.index("Takes card payments"), page.index("Your notes"))
 
     def test_add_many(self):
         self.add()

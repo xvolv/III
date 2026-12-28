@@ -1,8 +1,67 @@
-{% extends "base.html" %}{% block title %}Add companies{% endblock %}{% block body %}
-<a class="btn" id="back" href="/">← Back to companies</a>
-<h1>Add many companies</h1>
-<p>One per line: a name, a website or a LinkedIn company link. You can mix them.</p>
-{% if result %}<p role="status"><strong>Added {{ result.added }}.</strong>{% if result.known %} Already here: {{ result.known|join(', ') }}.{% endif %}{% if result.unusable %} Not understood: {{ result.unusable|join(', ') }}.{% endif %} The next update finds missing websites and reads them.</p>{% endif %}
-<form method="post" action="/add-many"><textarea name="companies" required rows="14" aria-label="Companies" placeholder="Mereb Technologies&#10;icog-labs.com&#10;https://www.linkedin.com/company/example"></textarea>
-<p><label><input type="checkbox" name="ethiopia" value="1" checked> These are based in Ethiopia</label></p><button>Add companies</button></form>
+{% extends "base.html" %}{% block title %}Add many companies{% endblock %}{% block body %}
+<style>
+.addbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 24px}
+.add{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:0 56px;margin-top:28px}
+.add aside{position:relative}
+.add aside::before{content:"";position:absolute;top:0;bottom:0;left:-28px;width:1px;background:repeating-linear-gradient(to bottom,#999 0px 8px,transparent 8px 14px,#999 14px 30px,transparent 30px 36px,#999 36px 84px,transparent 84px 90px,#999 90px 98px,transparent 98px 104px)}
+.add h2{margin:0 0 12px}
+.sheet{border:1px solid #e00000}
+.sheet:focus-within{box-shadow:0 0 0 1px #e00000}
+.lines{display:flex;height:clamp(260px,calc(100vh - 330px),560px)}
+.nums{flex:none;width:52px;overflow:hidden;margin:0;padding:14px 12px 14px 0;text-align:right;color:#767676;border-right:1px solid var(--line);font-variant-numeric:tabular-nums;user-select:none}
+.nums,.lines textarea{font:16px/28px system-ui,sans-serif;white-space:pre}
+.lines textarea{flex:1;min-width:0;height:100%;min-height:0;padding:14px;border:0;border-radius:0;outline:0;resize:none;overflow:auto}
+.lines textarea::placeholder{color:#767676}
+.foot{display:flex;flex-wrap:wrap;align-items:center;gap:10px 24px;padding:12px 14px;border-top:1px solid var(--line)}
+.foot label{display:flex;align-items:center;gap:8px;cursor:pointer}
+.foot input{width:18px;height:18px;margin:0;accent-color:#e00000}
+.foot button{margin-left:auto;height:46px;padding:0 24px;border-radius:0;background:#e00000;border-color:#e00000;color:#fff;font-weight:600}
+.foot button:hover{background:#b80000;border-color:#b80000}
+.foot button:focus-visible{outline:2px solid #111;outline-offset:2px}
+.over{color:#c00000}
+.add dl{margin:0}.add dt{font-weight:600}.add dd{margin:0 0 18px;color:var(--dim)}
+.result{margin-bottom:30px}
+.result .sum{font-size:30px;line-height:1.15;font-weight:700;letter-spacing:-.02em;margin:0 0 8px}
+.result h3{font-size:15px;margin:18px 0 4px}
+.result ul{margin:0;padding:0;list-style:none;max-height:220px;overflow-y:auto}
+.result li{padding:5px 0;border-bottom:1px solid var(--line)}
+@media(max-width:900px){.add{grid-template-columns:1fr;gap:32px}.add aside::before{display:none}.add:has(.result) aside{order:-1}.result~*{display:none}.lines{height:320px}}
+@media(max-width:560px){.foot button{width:100%;margin:0}}
+</style>
+<header class="top"><div class="addbar"><h1>Add many companies</h1><a class="btn" href="/">← Back to companies</a></div></header>
+<div class="add">
+<form method="post" action="/add-many">
+<div class="sheet">
+<div class="lines"><pre class="nums" id="nums" aria-hidden="true"></pre><textarea id="companies" name="companies" required autofocus wrap="off" spellcheck="false" aria-label="Companies, one per line" placeholder="Paste your list here, one company per line"></textarea></div>
+<div class="foot"><label><input type="checkbox" name="ethiopia" value="1" checked> Based in Ethiopia</label><span class="dim" id="count">Up to 500 lines at a time</span><button>Add companies</button></div>
+</div>
+</form>
+<aside>
+{% if result %}<section class="result" role="status">
+<p class="sum">Added {{ result.added }}.</p>
+{% if result.added %}<div class="dim">The next update finds missing websites and reads them.</div>{% endif %}
+{% for title, names in (('Already in your list', result.known), ('Not understood', result.unusable)) %}{% if names %}<h3>{{ title }} ({{ names|length }})</h3><ul>{% for n in names %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}{% endfor %}
+</section>{% endif %}
+<h2>What you can paste</h2>
+<dl>
+<dt>A name</dt><dd>Mereb Technologies</dd>
+<dt>A website</dt><dd>icog-labs.com</dd>
+<dt>A LinkedIn company link</dt><dd>https://www.linkedin.com/company/example</dd>
+<dt>A name with its website</dt><dd>Mevinai, mevinai.com</dd>
+</dl>
+</aside>
+</div>
+<script>
+const box=document.getElementById("companies"),nums=document.getElementById("nums"),count=document.getElementById("count");
+function draw(){
+  const lines=box.value.split("\n"),n=lines.filter(x=>x.trim()).length,over=lines.length>500;
+  nums.textContent=Array.from({length:lines.length},(_,i)=>i+1).join("\n")+"\n\n";
+  count.textContent=over?"Only the first 500 lines will be added":n?n+(n===1?" line":" lines"):"Up to 500 lines at a time";
+  count.classList.toggle("over",over);
+  nums.scrollTop=box.scrollTop;
+}
+box.addEventListener("input",draw);
+box.addEventListener("scroll",()=>nums.scrollTop=box.scrollTop);
+draw();
+</script>
 {% endblock %}

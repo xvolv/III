@@ -1,5 +1,52 @@
-{% extends "base.html" %}{% block title %}Log in{% endblock %}{% block body %}
+{% extends "base.html" %}{% block title %}Log in · Company Radar{% endblock %}{% block body %}
+<style>
+main{max-width:none;padding:0}
+.login{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);min-height:100vh;min-height:100svh}
+.scope{position:relative;overflow:hidden}
+.scope::after{content:"";position:absolute;top:0;bottom:0;right:0;width:1px;background:repeating-linear-gradient(to bottom,#999 0px 8px,transparent 8px 14px,#999 14px 30px,transparent 30px 36px,#999 36px 84px,transparent 84px 90px,#999 90px 98px,transparent 98px 104px)}
+.dish{position:absolute;top:50%;left:42%;width:max(118vh,64vw);aspect-ratio:1;transform:translate(-50%,-50%)}
+.dish svg,.sweep{position:absolute;inset:0;width:100%;height:100%}
+.sweep{border-radius:50%;background:conic-gradient(transparent 0 285deg,rgba(224,0,0,.2) 360deg);animation:turn 9s linear infinite}
+@keyframes turn{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.sweep{animation:none;transform:rotate(60deg)}}
+.enter{display:flex;flex-direction:column;justify-content:center;padding:40px clamp(24px,6vw,96px)}
+.enter>*{width:100%;max-width:380px}
+.enter h1{font-size:clamp(34px,3.6vw,52px);line-height:1.05;letter-spacing:-.03em;font-weight:700;margin:0 0 36px}
+.enter label{display:block;font-weight:600;margin-bottom:8px}
+.field{display:flex;border:1px solid #767676}
+.field:focus-within{border-color:#e00000;box-shadow:0 0 0 1px #e00000}
+.field.bad{border-color:#e00000}
+.field input{flex:1;min-width:0;height:52px;padding:0 14px;border:0;border-radius:0;outline:0;font-size:17px}
+.field button{border:0;border-radius:0;background:none;color:var(--dim);padding:0 14px}
+.field button:hover{color:#e00000}
+.go{width:100%;height:52px;margin-top:14px;border-radius:0;background:#e00000;border-color:#e00000;color:#fff;font-size:17px;font-weight:600}
+.go:hover{background:#b80000;border-color:#b80000}
+.login button:focus-visible{outline:2px solid #111;outline-offset:2px}
+.wrong{margin:8px 0 0;color:#c00000}
+@media(max-width:760px){.login{grid-template-columns:1fr;grid-template-rows:34svh auto}.scope::after{display:none}.scope{border-bottom:1px solid #e00000}.dish{left:50%;top:100%;width:max(64svh,110vw)}.enter{justify-content:flex-start;padding-top:36px}.enter h1{margin-bottom:24px}}
+@media(max-width:760px) and (max-height:480px){.login{grid-template-rows:auto}.scope{display:none}}
+</style>
+<div class="login">
+<div class="scope" aria-hidden="true"><div class="dish"><div class="sweep"></div>
+<svg viewBox="0 0 400 400" fill="none" stroke="#e00000" stroke-width=".7">
+<circle cx="200" cy="200" r="199"/><circle cx="200" cy="200" r="150"/><circle cx="200" cy="200" r="100"/><circle cx="200" cy="200" r="50"/>
+<path d="M200 0V400M0 200H400" stroke="#999" stroke-dasharray="2 2 6 2 14 2"/>
+<g fill="#e00000" stroke="none"><path d="M197 197h6v6h-6zM238 128h5v5h-5zM118 158h5v5h-5zM262 226h5v5h-5zM154 268h5v5h-5zM176 88h4v4h-4zM296 152h4v4h-4zM92 236h4v4h-4zM226 304h4v4h-4zM144 118h3v3h-3zM278 282h3v3h-3zM214 162h3v3h-3z"/></g>
+</svg></div></div>
+<div class="enter">
 <h1>Company Radar</h1>
-<form class="f" method="post" action="/login"><input type="password" name="password" required autofocus autocomplete="current-password" placeholder="Password" aria-label="Password"><button>Log in</button></form>
-{% if error %}<p>{{ error }}</p>{% endif %}
+<form method="post" action="/login">
+<label for="password">Password</label>
+<div class="field{% if error %} bad{% endif %}"><input id="password" type="password" name="password" required autofocus autocomplete="current-password"{% if error %} aria-invalid="true" aria-describedby="wrong"{% endif %}><button type="button" id="show" aria-controls="password">Show</button></div>
+{% if error %}<p class="wrong" id="wrong" role="alert">{{ error }}</p>{% endif %}
+<button class="go">Log in</button>
+</form>
+</div>
+</div>
+<script>
+document.getElementById("show").onclick = e => {
+  const p = document.getElementById("password"), hidden = p.type === "password";
+  p.type = hidden ? "text" : "password"; e.target.textContent = hidden ? "Hide" : "Show"; p.focus();
+};
+</script>
 {% endblock %}
