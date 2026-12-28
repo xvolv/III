@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from psycopg_pool import ConnectionPool
 
@@ -14,6 +14,8 @@ from . import auth, db, resolve
 
 app = FastAPI(title="Company Radar", docs_url=None, redoc_url=None, openapi_url=None)
 _pool, _pool_lock = None, threading.Lock()
+STATIC = Path(__file__).parent / "static"
+PUBLIC = {"/login", "/favicon.ico", "/icon.png"}  # the browser asks for the icon before you log in
 
 
 @contextmanager
@@ -32,7 +34,7 @@ def database():
 async def require_login(request: Request, call_next):
     if auth.problem():
         return PlainTextResponse(auth.problem(), 503)
-    if auth.password() and request.url.path != "/login" and not auth.valid_cookie(request.cookies.get(auth.COOKIE)):
+    if auth.password() and request.url.path not in PUBLIC and not auth.valid_cookie(request.cookies.get(auth.COOKIE)):
         return RedirectResponse("/login", 303)
     response = await call_next(request)
     response.headers.setdefault("Cache-Control", "private, no-store")
@@ -181,6 +183,12 @@ def save_company(cid, status, notes):
 def try_password(ip, attempt):
     with database() as con:
         return auth.check_password(con, ip, attempt)
+
+
+@app.get("/favicon.ico")
+@app.get("/icon.png")
+def icon(request: Request):
+    return FileResponse(STATIC / request.url.path[1:], headers={"Cache-Control": "public, max-age=86400"})
 
 
 @app.get("/login")

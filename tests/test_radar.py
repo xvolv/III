@@ -140,6 +140,8 @@ class RadarTest(unittest.TestCase):
         for path in ("/", "/company/1", "/logo/1", "/openapi.json"):
             self.assertEqual(http.get(path).headers.get("location"), "/login", path)
         self.assertEqual(http.post("/company/1", data={"status": "skip"}).headers["location"], "/login")
+        for icon in ("/favicon.ico", "/icon.png"):  # the only things besides the login page that are open
+            self.assertTrue(http.get(icon).headers["content-type"].startswith("image/"), icon)
         self.assertEqual(http.post("/login", data={"password": "wrong"}).status_code, 401)
         r = http.post("/login", data={"password": "correct horse battery"})
         self.assertIn("HttpOnly", r.headers["set-cookie"])
