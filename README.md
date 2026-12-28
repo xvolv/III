@@ -38,3 +38,6 @@ To study more companies, ask Claude Code: "study x.com the same way as data/stud
 "hiring" and "remote" are what the source says, not proof. LinkedIn and Wellfound are not scraped.
 `data/` is not in git. Restore a backup with `pg_restore`.
 The tests start their own temporary Postgres and never touch the real data.
+
+**Hosting:** https://company-radar-beta.vercel.app (Vercel project `company-radar`, same Neon database). Publish code changes with `vercel deploy --prod`.
+New companies appear without a deploy. A changed `APP_PASSWORD` must also be changed in the Vercel project settings, then redeployed.
