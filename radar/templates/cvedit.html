@@ -1,0 +1,41 @@
+{% extends "base.html" %}{% block title %}Edit CV: {{ c.name }}{% endblock %}{% block body %}
+<style>
+.edit{margin:28px 0 60px}.edit label{display:block;font-size:14px;font-weight:600}
+.edit input:not([type=checkbox]),.edit textarea,.edit select{display:block;width:100%;margin-top:4px;border:1px solid #ccc;border-radius:0;font-weight:400}
+.edit h2{margin:32px 0 12px;font-size:20px}.edit .top2{display:grid;grid-template-columns:1fr 2fr;gap:14px 20px}
+.one{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:14px 20px;border:1px solid #ccc;padding:16px 18px;margin-bottom:12px}
+.one .l{display:grid;gap:10px;align-content:start}.one .pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.one .r{display:flex;flex-direction:column}.one .r label{flex:1;display:flex;flex-direction:column}.one textarea{flex:1;min-height:170px;line-height:1.5}
+.acts{display:flex;gap:16px;margin-top:8px}.acts button{border:0;background:none;color:#666;padding:0;font-size:14px;text-decoration:underline}.acts button:hover{color:#c00000}
+.edit .addrow{background:#fff;color:#c00000;border:1px solid #e00000;border-radius:0;padding:9px 18px;font-weight:600}.edit .addrow:hover{background:#fff5f5}
+.keepbar{position:sticky;bottom:0;display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin-top:28px;padding:12px 0;background:#fff;border-top:2px solid #999}
+.keepbar button{background:#e00000;border-color:#e00000;border-radius:0;font-weight:600;padding:10px 26px}.keepbar button:hover{background:#111;border-color:#111}
+.keepbar label{display:flex;gap:8px;align-items:center;font-weight:400;margin-left:auto}.keepbar input{accent-color:#e00000}
+@media(max-width:800px){.one,.edit .top2{grid-template-columns:1fr}.keepbar label{margin-left:0}}
+</style>
+{% include "cvtop.html" %}
+{% macro block(w) %}<div class="one"><div class="l">
+<label>Title<input name="title" value="{{ w.title }}" maxlength="150"></label>
+<div class="pair"><label>Type<select name="kind">{% for k in kinds %}<option value="{{ k }}"{% if k == w.kind %} selected{% endif %}>{{ 'Job' if k == 'experience' else 'Project' }}</option>{% endfor %}</select></label>
+<label>Dates<input name="dates" value="{{ w.dates }}" maxlength="40"></label></div>
+<label>Company or place<input name="org" value="{{ w.org }}" maxlength="150"></label>
+<label>Skills, with commas<input name="stack" value="{{ w.stack|join(', ') }}"></label></div>
+<div class="r"><label>What you did, one point per line<textarea name="points">{{ ([w.line] + w.bullets)|join('\n') if w.line else '' }}</textarea></label>
+<div class="acts"><button type="button" data-do="up">Move up</button><button type="button" data-do="remove">Remove</button></div></div></div>{% endmacro %}
+{% set empty = {'title': '', 'kind': 'project', 'dates': '', 'org': '', 'stack': [], 'line': '', 'bullets': []} %}
+<form class="edit" method="post" action="/cv/edit"><input type="hidden" name="for" value="{{ c.key }}">
+<div class="top2"><label>Your title<input name="role" value="{{ cv.role if cv }}" maxlength="150"></label><label>Intro<textarea name="intro" rows="3">{{ cv.intro if cv }}</textarea></label></div>
+<h2>Jobs and projects</h2><div id="rows">{% for w in (cv['items'] if cv else [empty]) %}{{ block(w) }}{% endfor %}</div>
+<button type="button" class="addrow" id="more">Add another</button>
+<h2 id="message">Message</h2><div class="top2"><div><label>To<input name="to" value="{{ cv.message.to if cv }}" maxlength="200"></label><br><label>Subject<input name="subject" value="{{ cv.message.subject if cv }}" maxlength="200"></label></div>
+<label>Text<textarea name="body" rows="9">{{ cv.message.body if cv }}</textarea></label></div>
+<div class="keepbar"><button>Save</button><a href="/cv?for={{ c.key|urlencode }}">Cancel</a><label><input type="checkbox" name="wish" value="1"{% if not cv or cv.wish %} checked{% endif %}> Print the red “Wish CV” note at the top</label></div></form>
+<template id="blank">{{ block(empty) }}</template>
+<script>
+const rows=document.getElementById("rows");
+document.getElementById("more").onclick=()=>{rows.append(document.getElementById("blank").content.cloneNode(true));rows.lastElementChild.querySelector("input").focus()};
+rows.onclick=e=>{const b=e.target.closest("[data-do]");if(!b)return;const one=b.closest(".one");
+if(b.dataset.do==="up")one.previousElementSibling?.before(one);
+else if(!one.querySelector("[name=title]").value||confirm("Remove this from the CV?"))one.remove()};
+</script>
+{% endblock %}

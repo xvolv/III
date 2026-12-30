@@ -9,11 +9,20 @@ from . import db, logos, scan
 from .discover import UA, client
 
 TLDS = ("com", "ai", "io", "co", "dev", "agency")
+ETHIOPIA = re.compile(r"ethiopia|addis ab[ae]ba|\+\s?\(?251", re.I)
 PARKED = re.compile(r"for sale|buy this domain|domain (?:name )?is available|parked|coming soon", re.I)
 
 
 def flat(s):
     return re.sub(r"[^a-z0-9]", "", (s or "").lower())
+
+
+def short(name):
+    """The name people use: no brackets, no second name after a bar, no legal ending."""
+    cut = re.sub(r"\([^)]*\)?", " ", name).split("|")[0]
+    cut = re.sub(r"\b(?:p\.?\s?l\.?\s?c|s\.c|pvt|ltd|llc|inc)\b\.?|\bshare company\b", " ", cut, flags=re.I)
+    cut = " ".join(cut.split()).strip(" ,.-&")
+    return cut if len(flat(cut)) >= 3 else name
 
 
 def linkedin_slug(url):
@@ -34,8 +43,9 @@ def candidates(name, linkedin, ethiopian=False):
                 yield f"{label}.{tld}"
 
 
-def is_theirs(page, name, linkedin, host):
-    """Proof is a link to the same LinkedIn page. A title match alone counts only on a .com or a name such as shield.ai."""
+def is_theirs(page, name, linkedin, host, ethiopian=False):
+    """Proof is a link to the same LinkedIn page. A title match alone counts only on a .com or a name such as shield.ai.
+    An Ethiopian company's page must also show Ethiopia, because a foreign company often has the same name."""
     if PARKED.search(page.title) or PARKED.search(page.text[:400]):
         return False
     linked = {linkedin_slug(u) for u in page.links if "linkedin.com/company/" in u} - {None}
@@ -44,6 +54,8 @@ def is_theirs(page, name, linkedin, host):
         return True
     if want and linked:
         return False  # the site belongs to a company with a different LinkedIn page
+    if ethiopian and not host.endswith(".et") and not ETHIOPIA.search(page.title + " " + page.text):
+        return False
     if flat(host) == flat(name):  # the whole address is the name, as in "Shield AI" and shield.ai
         return flat(host.split(".")[0]) in flat(page.title)
     long_enough = len(flat(name)) >= (5 if host.endswith(".et") else 8)
@@ -51,6 +63,7 @@ def is_theirs(page, name, linkedin, host):
 
 
 def find_site(name, linkedin, ethiopian=False):
+    name = short(name) if ethiopian else name
     with client() as http:
         http.timeout = httpx.Timeout(8)
         for host in candidates(name, linkedin, ethiopian):
@@ -60,7 +73,7 @@ def find_site(name, linkedin, ethiopian=False):
                     continue
                 final, markup = scan.fetch(http, url)
                 domain = db.domain_of(final)
-                if domain and is_theirs(scan.Page(markup), name, linkedin, domain):
+                if domain and is_theirs(scan.Page(markup), name, linkedin, domain, ethiopian):
                     return domain
             except (httpx.HTTPError, httpx.InvalidURL, ValueError):
                 continue

@@ -4,6 +4,7 @@ import hashlib
 import io
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from urllib.parse import unquote_to_bytes, urljoin, urlsplit
 
@@ -18,6 +19,9 @@ SHARP = 48  # anything at least this wide is good enough to stop looking
 MAX_BYTES = 2_000_000
 MAX_PIXELS = 25_000_000
 GENERIC_AT = 3  # the same picture on this many websites is a website builder's default, not a logo
+RETRY_DAYS = 3
+# The site or our own connection was down for a moment, which says nothing about the logo.
+PASSING = r"getaddrinfo|Timeout|timed out|WinError|RemoteProtocolError|ReadError| 429 | 50[0-9] |returned 5"
 FORMATS = ("PNG", "ICO", "JPEG", "GIF", "WEBP", "BMP")
 
 
@@ -27,11 +31,14 @@ class Icons(HTMLParser):
     def __init__(self, markup):
         super().__init__(convert_charrefs=True)
         self.found = []
+        self.pictures = []
         self.feed(markup)
 
     def handle_starttag(self, tag, attrs):
         a = {k: v or "" for k, v in attrs}
         rel = a.get("rel", "").lower().split()
+        if tag == "img" and a.get("src", "").strip():
+            self.pictures.append((a["src"].strip(), a.get("alt", "")))
         if tag != "link" or not a.get("href", "").strip():
             return
         if "apple-touch-icon" in rel or "apple-touch-icon-precomposed" in rel:
@@ -55,6 +62,23 @@ def candidates(base, markup):
         except ValueError:
             continue
     return list(dict.fromkeys(urls + [urljoin(base, "/apple-touch-icon.png"), urljoin(base, "/favicon.ico")]))
+
+
+def own_logos(base, markup):
+    """The logo drawn on the page. It must carry the company's name, because pages also show their clients' logos."""
+    host = (urlsplit(base).hostname or "").removeprefix("www.")
+    name = re.sub(r"[^a-z0-9]", "", host.split(".")[0])
+    urls = []
+    for src, alt in Icons(markup).pictures:
+        file = src.split("?")[0].rsplit("/", 1)[-1].lower()
+        if len(name) < 3 or src.startswith("data:") or "logo" not in file + alt.lower():
+            continue
+        if name in re.sub(r"[^a-z0-9]", "", file) or name in re.sub(r"[^a-z0-9]", "", alt.lower()):
+            try:
+                urls.append(urljoin(base, src))
+            except ValueError:
+                continue
+    return urls[:3]
 
 
 def normalise(raw):
@@ -118,7 +142,10 @@ def from_site(http, website):
     if title and re.search(r"for sale|buy this domain|domain (?:name )?is available|parked", title[1], re.I):
         raise ValueError("domain is parked or for sale")
     best = None
-    for url in candidates(home, markup):
+    drawn = own_logos(home, markup)
+    for url in candidates(home, markup) + drawn:
+        if best and url in drawn:
+            break  # a wide logo is hard to read in a small square, so any real icon wins
         try:
             if not url.startswith("data:") and not allowed(url):
                 continue
@@ -192,10 +219,13 @@ def run(con, limit=10000, domain=None, retry=False, workers=32):
             jobs = {r["id"]: known[r["external_id"]] for r in missing
                     if known.get(r["external_id"], "").startswith("https://")}
             yc = batch(con, http, from_picture, list(jobs.items()), "yc", workers)
-        untried = "TRUE" if domain else "l.data IS NULL" if retry else "l.data IS NULL AND l.origin IS DISTINCT FROM 'website'"
+        untried, again = "TRUE" if domain else "l.data IS NULL", []
+        if not domain and not retry:
+            untried += " AND (l.origin IS DISTINCT FROM 'website' OR (l.error ~ %s AND l.fetched_at < %s))"
+            again = [PASSING, (datetime.now(timezone.utc) - timedelta(days=RETRY_DAYS)).isoformat(timespec="seconds")]
         rows = con.execute(f"""SELECT c.id, c.website FROM companies c LEFT JOIN logos l ON l.company_id=c.id
             WHERE c.domain IS NOT NULL AND {untried} AND (l.data IS NULL OR l.origin='website') {only}
-            ORDER BY c.scanned_at IS NULL, c.hiring+c.remote DESC, c.id DESC LIMIT %s""", (*args, limit)).fetchall()
+            ORDER BY c.scanned_at IS NULL, c.hiring+c.remote DESC, c.id DESC LIMIT %s""", (*again, *args, limit)).fetchall()
         site = batch(con, http, from_site, [(r["id"], r["website"]) for r in rows], "website", workers)
         generic = drop_generic(con)
     print(f"logos: {yc} from the YC directory, {site} from {len(rows)} websites ({generic} default icons dropped)")

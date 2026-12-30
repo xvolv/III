@@ -1,5 +1,6 @@
+{% extends "base.html" %}{% block title %}Ask Claude: {{ c.name }}{% endblock %}{% block body %}
 <style>
-.ask{margin:40px 0}.rewrite .ask{margin:16px 0 6px}.ask h2{margin:0 0 6px;font-size:clamp(24px,3vw,34px);letter-spacing:-.03em}.rewrite .ask h2{display:none}
+.ask{margin:40px 0}.ask h2{margin:0 0 6px;font-size:clamp(24px,3vw,34px);letter-spacing:-.03em}
 .ask .two{display:grid;grid-template-columns:1fr 1fr;gap:0 36px;margin-top:22px}.ask .two>div{display:flex;flex-direction:column;align-items:flex-start;gap:12px}
 .ask .two>*+*{border-left:1px dashed #bbb;padding-left:36px}
 .ask h3{margin:0;font-size:18px}.ask p{margin:0;font-size:15px;max-width:52ch}
@@ -10,7 +11,8 @@
 .ask details{width:100%}.ask details summary{cursor:pointer;color:#555;font-size:14px}.ask pre{max-height:260px;overflow:auto;white-space:pre-wrap;border:1px solid #ddd;padding:12px;font-size:13px}
 @media(max-width:800px){.ask .two{grid-template-columns:1fr;gap:28px}.ask .two>*+*{border:0;padding:0}}
 </style>
-<section class="ask"><h2>No CV for {{ c.name }} yet</h2><p>Your own Claude account reads {{ c.name }} and writes it.</p>
+{% include "cvtop.html" %}
+<section class="ask"><h2>{{ "Rewrite the CV for" if cv else "Get a CV for" }} {{ c.name }}</h2><p>Your own Claude account reads {{ c.name }} and writes it.{% if cv %} The new one replaces the CV you have now.{% else %} Or <a href="/cv?for={{ c.key|urlencode }}&amp;view=edit">write it yourself</a>.{% endif %}</p>
 <div class="two"><div><h3>1. Ask Claude</h3>
 <p>Claude opens with the request already typed. Turn web search on, then press send. If the box is empty, paste: the request is copied too.</p>
 <a class="go" href="{{ link }}" target="_blank" rel="noopener noreferrer" onclick="copyAsk()">Open in Claude</a>
@@ -19,3 +21,4 @@
 {% if problem %}<p class="bad" role="alert">{{ problem }}</p>{% endif %}
 <textarea name="answer" required aria-label="Claude’s answer" placeholder="Paste Claude’s whole answer here">{{ answer }}</textarea><button>Make the CV</button></form></div></section>
 <script>function copyAsk(b){navigator.clipboard?.writeText(document.getElementById("ask-text").textContent).then(()=>{if(b)b.textContent="Copied"}).catch(()=>{})}</script>
+{% endblock %}

@@ -42,8 +42,7 @@ main{padding-top:0}
 .reads details[open] summary{margin-bottom:8px;border-color:#e00000;background:#e00000;color:#fff}
 .said{margin-top:8px;font-size:14px}.said summary{cursor:pointer;color:var(--dim)}
 .wishbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;margin:0 0 32px;padding:12px 18px;background:#111;color:#fff;text-decoration:none}
-.wishbar:hover{background:#e00000}.wishbar progress{flex:1 1 160px;height:6px;appearance:none;border:0;background:#444}.wishbar progress::-webkit-progress-bar{background:#444}.wishbar progress::-webkit-progress-value{background:#e00000}.wishbar progress::-moz-progress-bar{background:#e00000}
-.wishbar:hover progress::-webkit-progress-value{background:#fff}.wishbar:hover progress::-moz-progress-bar{background:#fff}
+.wishbar:hover{background:#e00000}
 .builds{margin:0 0 40px}
 .builds>h2{margin:0 0 10px;font-size:24px;letter-spacing:-.02em}
 .builds h3{margin:22px 0 10px;font-size:15px}
@@ -63,7 +62,9 @@ main{padding-top:0}
 .keep{background:#e00000;border-color:#e00000;color:#fff;font-weight:600;padding:7px 18px}
 .keep:hover{background:#b80000;border-color:#b80000}
 @media(max-width:900px){.hero{grid-template-columns:auto minmax(0,1fr)}.hero .logo{width:60px;height:60px;padding:6px}.links,.links.few{grid-column:1/-1;margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}}
-@media(max-width:700px),(max-height:480px){.hero{position:static}}
+@media(max-width:700px){.hero{gap:8px 10px;padding:10px 0;margin-bottom:20px}.hero .logo{width:40px;height:40px;padding:3px;font-size:20px}.hero h1{font-size:20px}.hero p{-webkit-line-clamp:1;margin-top:1px;font-size:13px}.hero p.small{display:none}
+.links,.links.few{display:flex;margin:0;overflow-x:auto;scrollbar-width:none}.links::-webkit-scrollbar{display:none}.links li{flex:none;max-width:210px}}
+@media(max-height:480px){.hero{position:static}}
 @media(max-width:560px){.facts div{flex-basis:45%}}
 </style>
 {% include "back.html" %}
@@ -88,7 +89,7 @@ main{padding-top:0}
 {% set does = findings.fact|selectattr('topic','equalto','What they do')|map(attribute='text')|first if findings.fact else none %}
 {% set summary = signals.summary[0].value if signals.summary else none %}
 {% set lead = does or summary or c.description or c.one_liner %}
-<a class="wishbar" href="/cv?for={{ c.key|urlencode }}">{% if wish and wish.lines %}<b>Your wish CV for {{ c.name }}</b><span>{{ wish.real }} of {{ wish.lines }} lines real, {{ wish.done }} of {{ wish.steps }} steps done</span><progress value="{{ wish.done }}" max="{{ wish.steps or 1 }}"></progress>{% else %}<b>Get a wish CV for {{ c.name }}</b>{% endif %}</a>
+<a class="wishbar" href="/cv?for={{ c.key|urlencode }}">{% if cv %}<b>Your wish CV for {{ c.name }}</b><span>{{ cv.role }}</span>{% else %}<b>Get a wish CV for {{ c.name }}</b>{% endif %}</a>
 <section class="builds"><h2>What they build</h2>
 {% if lead %}<p class="lead">{{ lead|truncate(500) }}</p>{% else %}<p class="dim">{{ 'Their website does not say it in words the app could read. Open the pages below.' if c.scanned_at and not c.scan_error else 'Not known yet, because their website has not been read.' }}</p>{% endif %}
 {% if c.description and (c.description != lead or c.description|length > 500) %}<details><summary>Longer description</summary><pre>{{ c.description }}</pre></details>{% endif %}

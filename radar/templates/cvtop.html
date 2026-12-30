@@ -6,10 +6,10 @@
 .who{display:flex;align-items:center;gap:12px}.who .logo{width:42px;height:42px;padding:4px;border:1px solid var(--line)}
 .ways{display:flex;gap:8px}
 .pick select{border-radius:0;height:42px;max-width:200px}
-@media(max-width:600px){.tabs a{padding:8px 10px;font-size:14px}}
+@media(max-width:700px){.cvtop{gap:8px 10px}.cvtop .who{flex:1 0 calc(100% - 190px);gap:8px;min-width:0}.cvtop .pick{flex:1 1 120px}.who .logo{width:40px;height:40px}.who h1{overflow:hidden;font-size:18px;text-overflow:ellipsis;white-space:nowrap}.tabs a{padding:8px 10px;font-size:14px}.pick select{width:100%;max-width:none;height:38px}.ways .btn{height:38px;padding:0 10px;font-size:14px}}
 </style>
 {% set q = c.key|urlencode %}
 {% include "back.html" %}<header class="top"><div class="cvtop"><div class="who">{% if c.logo %}<img class="logo" src="/logo/{{ c.id }}?v={{ c.logo }}" alt="">{% else %}<span class="logo" aria-hidden="true">{{ c.name[:1]|upper }}</span>{% endif %}<h1>{{ c.name }}</h1></div>
-<nav class="tabs" aria-label="View">{% for v, t in (('cv','CV'),('message','Message'),('left','What’s left'),('real','Real today')) %}{% if v != 'message' or cv.message %}<a href="/cv?for={{ q }}&amp;view={{ v }}"{% if v == view %} class="on" aria-current="page"{% endif %}>{{ t }}</a>{% endif %}{% endfor %}</nav>
+<nav class="tabs" aria-label="View">{% if cv %}{% for v, t in (('cv','CV'),('message','Message')) %}<a href="/cv?for={{ q }}&amp;view={{ v }}"{% if v == view %} class="on" aria-current="page"{% endif %}>{{ t }}</a>{% endfor %}{% endif %}</nav>
 <form class="pick" action="/cv"><select name="for" aria-label="CV for another company" onchange="this.form.submit()">{% if c.key not in others|map('first') %}<option value="{{ c.key }}" selected>{{ c.name }}</option>{% endif %}{% for k, n in others %}<option value="{{ k }}"{% if k == c.key %} selected{% endif %}>{{ n }}</option>{% endfor %}</select><noscript><button>Go</button></noscript></form>
 <nav class="ways" aria-label="Go to"><a class="btn" href="/cv">All CVs</a><a class="btn" href="/company/{{ c.id }}">Their page</a></nav></div></header>
