@@ -2,7 +2,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import db, discover, logos, morning, resolve, scan, study
+from . import db, discover, logos, morning, resolve, scan, study, wishes
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 p = argparse.ArgumentParser(prog="python -m radar")
@@ -27,6 +27,8 @@ e.add_argument("domain")
 e.add_argument("url")
 i = sub.add_parser("study", help="import study JSON files")
 i.add_argument("files", nargs="+", type=Path)
+v = sub.add_parser("wishes", help="load wish CV lines from a JSON file")
+v.add_argument("file", type=Path)
 w = sub.add_parser("web", help="open the local UI")
 w.add_argument("--port", type=int, default=8020)
 a = p.parse_args()
@@ -48,6 +50,8 @@ else:
         logos.run(con, a.limit, a.domain, a.retry)
     elif a.cmd == "morning":
         morning.run(a.limit, a.reread)
+    elif a.cmd == "wishes":
+        wishes.load(con, a.file)
     elif a.cmd == "page":
         scan.save_page(con, a.domain, a.url)
     else:

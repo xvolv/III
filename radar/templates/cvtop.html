@@ -1,0 +1,15 @@
+<style>
+.cvtop{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between}
+.tabs{display:flex}.tabs a{padding:8px 18px;border:1px solid #ccc;margin-left:-1px;color:var(--ink);text-decoration:none}
+.tabs a.on{position:relative;background:#e00000;border-color:#e00000;color:#fff;font-weight:600}
+.tabs a:not(.on):hover{color:#c00000;background:#fff5f5}
+.who{display:flex;align-items:center;gap:12px}.who .logo{width:42px;height:42px;padding:4px;border:1px solid var(--line)}
+.ways{display:flex;gap:8px}
+.pick select{border-radius:0;height:42px;max-width:200px}
+@media(max-width:600px){.tabs a{padding:8px 10px;font-size:14px}}
+</style>
+{% set q = c.key|urlencode %}
+{% include "back.html" %}<header class="top"><div class="cvtop"><div class="who">{% if c.logo %}<img class="logo" src="/logo/{{ c.id }}?v={{ c.logo }}" alt="">{% else %}<span class="logo" aria-hidden="true">{{ c.name[:1]|upper }}</span>{% endif %}<h1>{{ c.name }}</h1></div>
+<nav class="tabs" aria-label="View">{% for v, t in (('cv','CV'),('message','Message'),('left','What’s left'),('real','Real today')) %}{% if v != 'message' or cv.message %}<a href="/cv?for={{ q }}&amp;view={{ v }}"{% if v == view %} class="on" aria-current="page"{% endif %}>{{ t }}</a>{% endif %}{% endfor %}</nav>
+<form class="pick" action="/cv"><select name="for" aria-label="CV for another company" onchange="this.form.submit()">{% if c.key not in others|map('first') %}<option value="{{ c.key }}" selected>{{ c.name }}</option>{% endif %}{% for k, n in others %}<option value="{{ k }}"{% if k == c.key %} selected{% endif %}>{{ n }}</option>{% endfor %}</select><noscript><button>Go</button></noscript></form>
+<nav class="ways" aria-label="Go to"><a class="btn" href="/cv">All CVs</a><a class="btn" href="/company/{{ c.id }}">Their page</a></nav></div></header>

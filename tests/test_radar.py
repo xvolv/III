@@ -13,7 +13,7 @@ from PIL import Image
 
 from fastapi.testclient import TestClient
 
-from radar import auth, db, discover, logos, morning, resolve, scan, study, web
+from radar import ask, auth, db, discover, logos, morning, resolve, scan, study, web, wishes
 
 
 URL = None
@@ -44,7 +44,7 @@ class RadarTest(unittest.TestCase):
     def setUp(self):
         self.con = db.connect(URL)
         self.addCleanup(self.con.close)
-        self.con.execute("TRUNCATE companies, sources, pages, signals, findings, logos, login_failures RESTART IDENTITY")
+        self.con.execute("TRUNCATE companies, sources, pages, signals, findings, logos, login_failures, wishes, cvs, me RESTART IDENTITY")
 
     def add(self, **kw):
         base = dict(name="Acme", source="yc", external_id="1", source_url="https://yc/1", website="https://www.acme.io/x")
@@ -369,6 +369,91 @@ class RadarTest(unittest.TestCase):
         self.assertIn("StarPay", http.get("/?q=card+payments").text)
         page = http.get("/company/1").text
         self.assertLess(page.index("Takes card payments"), page.index("Your notes"))
+
+    def test_wish_cv(self):
+        self.add()
+        self.con.execute("INSERT INTO companies(key,name,first_seen) SELECT 'bolt.io','Bolt',first_seen FROM companies")
+        http, mine, real = self.site(), "/cv?for=acme.io", "/cv?for=acme.io&view=real"
+        self.assertIn("Get a wish CV", http.get("/company/1").text)
+        self.assertEqual((http.get(mine).status_code, http.get("/cv?for=nobody.io").status_code), (200, 404))
+        line = {"for": "acme.io", "kind": "project", "title": "App X-ray", "line": "Built for Acme", "steps": "one\ntwo\n", "stack": "Rust, SQL"}
+        self.assertEqual(http.post("/cv", data=line).status_code, 303)
+        self.assertEqual(http.post("/cv", data=line | {"steps": " "}).status_code, 422)
+        self.assertEqual(http.post("/cv", data=line | {"for": ""}).status_code, 404)  # a line always belongs to a company
+        http.post("/cv", data=line | {"for": "bolt.io", "line": "Built for Bolt"})
+        self.assertIn("0 of 1 lines real, 0 of 2 steps done", http.get("/company/1").text)
+        self.assertNotIn("Built for Bolt", http.get(mine).text)
+        self.assertNotIn("Built for Acme", http.get("/cv?for=bolt.io").text)
+        http.post("/cv/1", data={"for": "acme.io", "step": ["0", "1"]})
+        self.assertNotIn("App X-ray", http.get(real).text)  # all steps are done, but nothing proves it
+        http.post("/cv/1", data={"for": "acme.io", "step": ["0", "1"], "proof": "javascript:alert(1)"})
+        self.assertNotIn("App X-ray", http.get(real).text)
+        http.post("/cv/1", data={"for": "acme.io", "step": ["0", "1"], "proof": "https://github.com/me/x"})
+        self.assertIn("Built for Acme", http.get(real).text)
+        self.assertIn("Built for Bolt", http.get("/cv?for=bolt.io&view=real").text)  # done once, true in both
+        http.post("/cv", data=line | {"steps": "two\nthree"})  # a rewritten line keeps what was ticked
+        self.assertEqual([(w["state"], w["done"]) for w in wishes.every(self.con, "acme.io")[0]["items"]], [("building", 1)])
+        http.post("/cv/1", data={"for": "acme.io", "remove": "1"})
+        self.assertEqual([len(cv["items"]) for cv in wishes.every(self.con)], [0, 1])
+        self.assertEqual(http.get("/cv").status_code, 200)
+
+    def test_cv_written_by_claude(self):
+        self.add()
+        self.con.execute("INSERT INTO companies(key,name,first_seen) SELECT 'bolt.io','Bolt',first_seen FROM companies")
+        http = self.site()
+        page = http.get("/cv?for=acme.io").text
+        self.assertIn("https://claude.ai/new?q=Write%20my", page)
+        self.assertIn("search the web and read Acme", page)
+        wishes.save_me(self.con, "Sal Secret", "github.com/me", "Computer Science")
+        self.assertNotIn("Sal Secret", http.get("/cv?for=acme.io").text)  # Claude is told nothing about the user
+        cv = {"role": "Rust engineer", "intro": "I dig", "asks": [{"ask": "Rust", "by": "Deep dig"}, {"ask": "Go", "by": "Nothing"}, 7],
+              "message": {"to": "a@acme.io", "subject": "Hi", "body": "Line one\nline two"},
+              "lines": [{"kind": "project", "title": "Deep dig", "line": "Dug <b>deep</b>", "bullets": ["Fast", 3], "stack": ["Rust"], "steps": ["one", "two"]},
+                        {"title": "No steps", "line": "x"}, "junk"]}
+        answer = "Here it is:\n```json\n" + json.dumps(cv) + "\n```"
+        post = lambda key, text: http.post("/cv/answer", data={"for": key, "answer": text})
+        self.assertEqual(post("acme.io", answer).status_code, 303)
+        page = http.get("/cv?for=acme.io").text
+        self.assertTrue(all(x in page for x in ("Rust engineer", "Dug &lt;b&gt;deep", "Fast")))
+        got = wishes.every(self.con, "acme.io")[0]
+        self.assertEqual(([w["title"] for w in got["items"]], [bool(a["by"]) for a in got["asks"]]), (["Deep dig"], [True, False]))
+        http.post("/cv/1", data={"for": "acme.io", "step": ["0"]})
+        cv["lines"][0] |= {"steps": ["one", "other"], "line": "For Bolt"}
+        self.assertEqual(post("bolt.io", json.dumps(cv)).status_code, 303)  # a shared project keeps its steps and its words elsewhere
+        self.assertEqual([(w["done"], len(w["steps"]), w["steps"][1]["text"]) for w in wishes.every(self.con, "acme.io")[0]["items"]], [(1, 2, "two")])
+        self.assertIn("Dug", http.get("/cv?for=acme.io").text)
+        for bad in ("hello", answer[:80] + "}", "{}", '{"role": "x", "lines": 5}', '{"role": 1, "lines": [1]}'):
+            page = post("acme.io", bad)
+            self.assertEqual(page.status_code, 422, bad)
+            self.assertIn('role="alert"', page.text)
+        self.assertEqual(post("nobody.io", answer).status_code, 404)
+        self.assertEqual(wishes.every(self.con, "acme.io")[0]["role"], "Rust engineer")  # a bad answer changes nothing
+
+    def test_wish_cv_file(self):
+        self.add()
+        one = {"kind": "project", "title": "X-ray", "line": "General words", "steps": ["one"], "bullets": ["More"]}
+        cv = {"key": "acme.io", "role": "Data engineer", "message": {"to": "a@acme.io", "subject": "Hi", "body": "Text"}, "intro": "Hi", "asks": [{"ask": "Knows Rust", "by": "X-ray"}, {"ask": "5 years"}],
+              "lines": [{"title": "X-ray", "line": "Words for Acme"}]}
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "cv.json"
+            f.write_text(json.dumps({"lines": [one], "cvs": [cv]}), encoding="utf-8")
+            wishes.load(self.con, f)
+            f.write_text(json.dumps({"lines": [one], "cvs": [cv | {"lines": [{"title": "Typo"}]}]}), encoding="utf-8")
+            with self.assertRaises(SystemExit):
+                wishes.load(self.con, f)
+        page = self.site().get("/cv?for=acme.io").text
+        self.assertIn("Words for Acme", page)
+        self.assertIn(wishes.WISH_NOTE, page)
+        self.assertNotIn("General words", page)
+        http = self.site()
+        http.post("/cv/me", data={"for": "acme.io", "name": "Sal <b>", "contact": "github.com/me", "education": "Computer Science"})
+        self.assertIn("Sal &lt;b&gt;", http.get("/cv?for=acme.io").text)
+        text = http.get("/cv?for=acme.io&view=md").text
+        self.assertTrue(all(x in text for x in ("# Sal", wishes.WISH_NOTE, "- Words for Acme", "- More", "Computer Science")), text)
+        self.assertNotIn("Words for Acme", http.get("/cv?for=acme.io&view=realmd").text)
+        self.assertIn("Don’t send it yet", http.get("/cv?for=acme.io&view=message").text)
+        page = http.get("/cv?for=acme.io&view=left").text
+        self.assertEqual(page.count("Nothing in this CV answers it"), 1)
 
     def test_add_many(self):
         self.add()

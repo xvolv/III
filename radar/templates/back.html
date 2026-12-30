@@ -1,0 +1,11 @@
+<style>
+.back{position:fixed;z-index:6;top:26px;left:calc((100vw - 1320px)/2 - 44px);display:grid;place-items:center;width:44px;height:44px;border:1px solid #e00000;background:#fff;color:#e00000}
+.back:hover{background:#e00000;color:#fff}
+.back:focus-visible{outline:2px solid #111;outline-offset:2px}
+@media(max-width:1440px){.back{left:16px}main{padding-left:76px}}
+@media(max-width:700px){.back{position:static;width:38px;height:38px;margin-top:16px}main{padding-left:16px}.back+script+.hero{padding-top:16px}.back+script+.top{margin-top:8px}}
+.back:has(+script+.top){top:11px}
+@media print{.back{display:none}}
+</style>
+<a class="back" id="back" href="/" title="Back to companies" aria-label="Back to companies"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M10 4 3 11l7 7M3 11h16"/></svg></a>
+<script>try{const u=sessionStorage.getItem("list");if(u&&u.startsWith("/?"))document.getElementById("back").href=u}catch(e){}</script>

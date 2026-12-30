@@ -1,0 +1,45 @@
+{% extends "base.html" %}{% block title %}{{ 'CV' if real else 'Wish CV' }} for {{ c.name }}{% endblock %}{% block body %}
+<style>
+.desk{display:grid;grid-template-columns:minmax(0,794px) minmax(200px,1fr);gap:36px;align-items:start;margin:28px 0 60px}
+.sheet{border:1px solid #ccc;padding:52px 56px;background:#fff;color:#111;font-size:14.5px;line-height:1.5}
+.sheet h1{margin:0;font-size:32px;letter-spacing:-.03em;line-height:1.1}.sheet .as{margin:4px 0 6px;font-size:17px;color:#c00000;font-weight:600}
+.sheet .reach{display:flex;flex-wrap:wrap;gap:2px 16px;font-size:13.5px;color:#444}.sheet .intro{margin:16px 0 0;font-size:15px}
+.sheet h2{margin:24px 0 10px;padding-bottom:4px;border-bottom:1.5px solid #111;font-size:16px;letter-spacing:0}
+.sheet article{margin:0 0 15px;break-inside:avoid}.sheet h2{break-after:avoid}
+.sheet .row1{display:flex;justify-content:space-between;gap:16px;align-items:baseline}.sheet h3{margin:0;font-size:15.5px;line-height:1.35}
+.sheet .when{flex:none;font-size:13.5px;color:#555}.sheet .org{font-size:14px;color:#555}
+.sheet ul{margin:5px 0 0;padding-left:18px}.sheet li{margin:2px 0}.sheet .uses{margin-top:4px;font-size:13px;color:#666}
+.sheet dl{display:grid;grid-template-columns:150px 1fr;gap:4px 12px;margin:0}.sheet dt{font-weight:600}.sheet dd{margin:0}
+.wishnote{margin:0 0 18px;padding:5px 10px;border:1px dashed #c00000;color:#c00000;font-size:12.5px}
+.beside{position:sticky;top:96px;display:grid;gap:14px}.beside .big{display:block;width:100%;border-radius:0;background:#e00000;border:1px solid #e00000;color:#fff;font-weight:600;padding:11px 16px;text-align:center;text-decoration:none}
+.beside .big.plain{background:#fff;color:#c00000}.beside .big:hover{background:#111;border-color:#111;color:#fff}
+.beside p{margin:0;font-size:15px}.beside p strong{font-size:34px;letter-spacing:-.03em;margin-right:8px}
+.beside details{border:1px solid #ccc;padding:10px 14px}.beside summary{cursor:pointer;font-weight:600}
+.beside label{display:block;margin-top:10px;font-size:14px;font-weight:600}.beside input,.beside textarea{display:block;width:100%;margin-top:3px;border-radius:0;font-weight:400}.beside details button{margin-top:10px;border-radius:0}
+@media(max-width:1000px){.desk{grid-template-columns:1fr;gap:20px}.beside{position:static;order:-1}}
+@media(max-width:600px){.sheet{padding:24px 18px}.sheet dl{grid-template-columns:1fr}.sheet dd{margin-bottom:6px}.sheet .row1{display:block}}
+@page{size:A4;margin:14mm 15mm}
+@media print{.top,.beside{display:none!important}.desk{display:block;margin:0}.sheet{border:0;padding:0;font-size:10.5pt}main,body{padding:0!important;margin:0!important;max-width:none!important;width:auto!important}}
+</style>
+{% include "cvtop.html" %}
+{% set whole = items|length == cv['items']|length %}
+<div class="desk"><section class="sheet" aria-label="CV">
+{% if not real %}<p class="wishnote">{{ note }}</p>{% endif %}
+<h1>{{ me.name or 'Your name' }}</h1>{% if whole or not real %}<p class="as">{{ cv.role }}</p>{% endif %}
+<div class="reach">{% for x in me.contact.splitlines() %}<span>{{ x }}</span>{% endfor %}</div>
+{% if whole or not real %}<p class="intro">{{ cv.intro }}</p>{% endif %}
+{% for kind, title in kinds.items() %}{% set mine = items|selectattr('kind','equalto',kind)|list %}{% if mine %}<h2>{{ title }}</h2>
+{% for w in mine %}<article><div class="row1"><h3>{{ w.title }}</h3>{% if w.dates %}<span class="when">{{ w.dates }}</span>{% endif %}</div>{% if w.org %}<div class="org">{{ w.org }}</div>{% endif %}
+<ul><li>{{ w.line }}</li>{% for b in w.bullets %}<li>{{ b }}</li>{% endfor %}</ul>
+<div class="uses">{{ w.stack|join(', ') }}{% if real %} · <a href="{{ w.proof|safe_url }}" rel="noreferrer">{{ w.proof }}</a>{% endif %}</div></article>{% endfor %}{% endif %}{% endfor %}
+{% if real and not items %}<p>No line is finished and proven yet, so there is nothing to send {{ c.name }}.</p>{% endif %}
+{% if groups %}<h2>Skills</h2><dl>{% for k, v in groups.items() %}<dt>{{ k }}</dt><dd>{{ v|join(', ') }}</dd>{% endfor %}</dl>{% endif %}
+{% if me.education %}<h2>Education</h2>{% for x in me.education.splitlines() %}<div>{{ x }}</div>{% endfor %}{% endif %}
+</section>
+<aside class="beside"><p><strong>{{ sums.real }} / {{ sums.lines }}</strong>lines are true today.</p>
+<button class="big" onclick="print()">Print or save as PDF</button><a class="big plain" href="/cv?for={{ c.key|urlencode }}&amp;view={{ 'realmd' if real else 'md' }}">Download as Markdown</a>
+{% if not real %}<a class="big plain" href="/cv?for={{ c.key|urlencode }}&amp;view=claude#claude">Rewrite with your Claude</a>{% endif %}
+<details{% if not me.name %} open{% endif %}><summary>Your name and contact</summary><form method="post" action="/cv/me"><input type="hidden" name="for" value="{{ c.key }}">
+<label>Name<input name="name" value="{{ me.name }}"></label><label>Contact, one per line<textarea name="contact" rows="4">{{ me.contact }}</textarea></label>
+<label>Education, one per line<textarea name="education" rows="3">{{ me.education }}</textarea></label><button>Save</button></form></details></aside></div>
+{% endblock %}

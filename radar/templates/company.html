@@ -1,19 +1,14 @@
 {% extends "base.html" %}{% block title %}{{ c.name }}{% endblock %}{% block body %}
 <style>
 main{padding-top:0}
-.back{position:fixed;z-index:6;top:36px;left:calc((100vw - 1320px)/2 - 44px);display:grid;place-items:center;width:44px;height:44px;border:1px solid #e00000;background:#fff;color:#e00000}
-.back:hover{background:#e00000;color:#fff}
-.back:focus-visible{outline:2px solid #111;outline-offset:2px}
-@media(max-width:1440px){.back{left:16px}main{padding-left:76px}}
-@media(max-width:700px){.back{position:static;width:38px;height:38px;margin-top:16px}main{padding-left:16px}.back+script+.hero{padding-top:16px}}
-.hero{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 24px;align-items:center;padding:36px 0 32px}
-.hero .logo{width:92px;height:92px;padding:10px;border:1px solid var(--line);font-size:34px}
-.hero h1{margin:0;font-size:clamp(28px,3.2vw,42px);line-height:1.1;letter-spacing:-.03em}
-.hero p{margin:8px 0 0;max-width:68ch;font-size:17px;line-height:1.45;color:#444}
-.hero p.small{font-size:13px;color:var(--dim)}
+.hero{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 20px;align-items:center;margin-bottom:28px;padding:14px 0;background:#fff;border-bottom:2px solid #999}
+.hero .logo{width:68px;height:68px;padding:7px;border:1px solid var(--line);font-size:34px}
+.hero h1{margin:0;font-size:clamp(24px,2.6vw,34px);line-height:1.1;letter-spacing:-.03em}
+.hero p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin:4px 0 0;max-width:72ch;font-size:15px;line-height:1.4;color:#444}
+.hero p.small{-webkit-line-clamp:1;font-size:13px;color:var(--dim)}
 .links{display:grid;grid-template-columns:repeat(2,230px);gap:6px;margin:0;padding:0;list-style:none}
 .links.few{grid-template-columns:260px}
-.links a{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border:1px solid #cbd5e6;color:#0a4bc2;font-size:14px;text-decoration:none}
+.links a{display:flex;align-items:center;gap:8px;height:30px;padding:0 10px;border:1px solid #cbd5e6;color:#0a4bc2;font-size:14px;text-decoration:none}
 .links a:hover{border-color:#0a4bc2;background:#f5f8ff}
 .links a:focus-visible{outline:2px solid #0a4bc2;outline-offset:2px}
 .links svg{flex:none}
@@ -46,6 +41,9 @@ main{padding-top:0}
 .reads details[open]{grid-column:1/-1}
 .reads details[open] summary{margin-bottom:8px;border-color:#e00000;background:#e00000;color:#fff}
 .said{margin-top:8px;font-size:14px}.said summary{cursor:pointer;color:var(--dim)}
+.wishbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;margin:0 0 32px;padding:12px 18px;background:#111;color:#fff;text-decoration:none}
+.wishbar:hover{background:#e00000}.wishbar progress{flex:1 1 160px;height:6px;appearance:none;border:0;background:#444}.wishbar progress::-webkit-progress-bar{background:#444}.wishbar progress::-webkit-progress-value{background:#e00000}.wishbar progress::-moz-progress-bar{background:#e00000}
+.wishbar:hover progress::-webkit-progress-value{background:#fff}.wishbar:hover progress::-moz-progress-bar{background:#fff}
 .builds{margin:0 0 40px}
 .builds>h2{margin:0 0 10px;font-size:24px;letter-spacing:-.02em}
 .builds h3{margin:22px 0 10px;font-size:15px}
@@ -64,11 +62,11 @@ main{padding-top:0}
 .panels textarea,.keep{border-radius:0}
 .keep{background:#e00000;border-color:#e00000;color:#fff;font-weight:600;padding:7px 18px}
 .keep:hover{background:#b80000;border-color:#b80000}
-@media(max-width:900px){.hero{grid-template-columns:auto minmax(0,1fr);padding:24px 0}.hero .logo{width:64px;height:64px;padding:6px}.links,.links.few{grid-column:1/-1;margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}}
+@media(max-width:900px){.hero{grid-template-columns:auto minmax(0,1fr)}.hero .logo{width:60px;height:60px;padding:6px}.links,.links.few{grid-column:1/-1;margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}}
+@media(max-width:700px),(max-height:480px){.hero{position:static}}
 @media(max-width:560px){.facts div{flex-basis:45%}}
 </style>
-<a class="back" id="back" href="/" title="Back to companies" aria-label="Back to companies"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M10 4 3 11l7 7M3 11h16"/></svg></a>
-<script>try{const u=sessionStorage.getItem("list");if(u&&u.startsWith("/?"))document.getElementById("back").href=u}catch(e){}</script>
+{% include "back.html" %}
 <header class="hero">
 {% if logo %}<img class="logo" src="/logo/{{ c.id }}?v={{ logo.hash }}" alt="" width="92" height="92">{% else %}<span class="logo" title="No logo found" aria-hidden="true">{{ c.name[:1]|upper }}</span>{% endif %}
 <div><h1>{{ c.name }}</h1>{% if c.one_liner %}<p>{{ c.one_liner }}</p>{% endif %}{% if also %}<p class="small">Also listed as {{ also|join(', ') }}</p>{% endif %}</div>
@@ -90,6 +88,7 @@ main{padding-top:0}
 {% set does = findings.fact|selectattr('topic','equalto','What they do')|map(attribute='text')|first if findings.fact else none %}
 {% set summary = signals.summary[0].value if signals.summary else none %}
 {% set lead = does or summary or c.description or c.one_liner %}
+<a class="wishbar" href="/cv?for={{ c.key|urlencode }}">{% if wish and wish.lines %}<b>Your wish CV for {{ c.name }}</b><span>{{ wish.real }} of {{ wish.lines }} lines real, {{ wish.done }} of {{ wish.steps }} steps done</span><progress value="{{ wish.done }}" max="{{ wish.steps or 1 }}"></progress>{% else %}<b>Get a wish CV for {{ c.name }}</b>{% endif %}</a>
 <section class="builds"><h2>What they build</h2>
 {% if lead %}<p class="lead">{{ lead|truncate(500) }}</p>{% else %}<p class="dim">{{ 'Their website does not say it in words the app could read. Open the pages below.' if c.scanned_at and not c.scan_error else 'Not known yet, because their website has not been read.' }}</p>{% endif %}
 {% if c.description and (c.description != lead or c.description|length > 500) %}<details><summary>Longer description</summary><pre>{{ c.description }}</pre></details>{% endif %}

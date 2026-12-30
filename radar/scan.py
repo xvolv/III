@@ -32,7 +32,7 @@ MAX_PRODUCTS = 8
 PRODUCT_PATHS = [re.compile(rf"^(?:/[a-z]{{2}}(?:-[a-z]{{2}})?)?/(?:{x})/([^/]+)/?$", re.I) for x in (
     "(?:our-)?products?|platform|apps", "(?:our-)?(?:projects?|portfolio|work)|case-stud(?:y|ies)", "(?:our-)?(?:solutions?|services?)|features?")]
 NOT_A_PRODUCT = re.compile(r"^(?:\d+|all|page|index|overview|category|tag|pricing|contact|demo|login|sign-?up|search|faq|case-stud(?:y|ies)|portfolio)(?:\.\w+)?$|\.(?:pdf|png|jpe?g|webp|svg|zip)$", re.I)
-VAGUE_LABEL = re.compile(r"\b(?:more|view|see|read|explore|details|discover|visit|click|get started|case study|try|demo|book|go to|check)\b|[→>]", re.I)
+VAGUE_LABEL = re.compile(r"\b(?:more|view|see|read|explore|details|discover|visit|click|get started|case study|try|demo|book|go to|check|back to|skip to|scroll)\b|[→>]", re.I)
 MAX_BYTES = 3_000_000
 EMAIL_RE = re.compile(r"\b[a-z0-9][a-z0-9._+-]*@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b", re.I)
 ATS = {

@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% block title %}Message to {{ c.name }}{% endblock %}{% block body %}
+<style>
+.desk{display:grid;grid-template-columns:minmax(0,720px) minmax(220px,1fr);gap:36px;align-items:start;margin:28px 0 60px}
+.mail{border:1px solid #ccc}.mail div{padding:11px 20px;border-bottom:1px solid #ddd}.mail div b{display:inline-block;width:74px;font-weight:400;color:#666}
+.mail pre{margin:0;padding:20px;font:inherit;font-size:16px;line-height:1.6;white-space:pre-wrap;background:none;border:0}
+.beside{display:grid;gap:14px}.beside p{margin:0;font-size:15px}.beside .wait{border:1px solid #e00000;color:#c00000;padding:12px 14px}
+.beside button,.beside .big{border-radius:0;background:#e00000;border:1px solid #e00000;color:#fff;font-weight:600;padding:11px 16px;text-align:center;text-decoration:none}
+.beside button:hover,.beside .big:hover{background:#111;border-color:#111}
+@media(max-width:900px){.desk{grid-template-columns:1fr}.beside{order:-1}}
+</style>
+{% include "cvtop.html" %}
+{% set lead = cv['items'][0] %}{% set body = cv.message.body if cv.message.plain else cv.message.body ~ '\n\n' ~ (me.name or 'Your name') ~ '\n' ~ me.contact %}
+<div class="desk"><section class="mail"><div><b>To</b>{{ cv.message.to }}</div><div><b>Subject</b>{{ cv.message.subject }}</div><pre id="body">{{ body }}</pre></section>
+<aside class="beside">{% if lead.state != 'real' %}<p class="wait"><b>Don’t send it yet.</b> It says “{{ lead.title }}” is built. {{ lead.done }} of {{ lead.steps|length }} steps are done.</p>
+{% else %}<button onclick="navigator.clipboard.writeText(document.getElementById('body').textContent).then(()=>this.textContent='Copied')">Copy message</button>
+{% if '@' in cv.message.to %}<a class="big" href="mailto:{{ cv.message.to }}?subject={{ cv.message.subject|urlencode }}&amp;body={{ body|urlencode }}">Open in your email</a>{% endif %}{% endif %}
+<p><b>How to reach them:</b> {{ cv.send }}</p>{% if cv.warning %}<p><b>Know this:</b> {{ cv.warning }}</p>{% endif %}</aside></div>
+{% endblock %}

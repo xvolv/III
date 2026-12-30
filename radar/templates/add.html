@@ -28,7 +28,7 @@
 @media(max-width:900px){.add{grid-template-columns:1fr;gap:32px}.add aside::before{display:none}.add:has(.result) aside{order:-1}.result~*{display:none}.lines{height:320px}}
 @media(max-width:560px){.foot button{width:100%;margin:0}}
 </style>
-<header class="top"><div class="addbar"><h1>Add many companies</h1><a class="btn" href="/">← Back to companies</a></div></header>
+{% include "back.html" %}<header class="top"><div class="addbar"><h1>Add many companies</h1></div></header>
 <div class="add">
 <form method="post" action="/add-many">
 <div class="sheet">

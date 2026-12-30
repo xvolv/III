@@ -4,15 +4,15 @@ import threading
 from contextlib import contextmanager
 from difflib import SequenceMatcher
 from pathlib import Path
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from psycopg_pool import ConnectionPool
 
-from . import auth, db, resolve
+from . import ask, auth, db, resolve, wishes
 
 app = FastAPI(title="Company Radar", docs_url=None, redoc_url=None, openapi_url=None)
 _pool, _pool_lock = None, threading.Lock()
@@ -146,6 +146,8 @@ def company(request: Request, cid: int):
             "sources": "SELECT * FROM sources WHERE company_id=%s ORDER BY id",
             "pages": "SELECT * FROM pages WHERE company_id=%s ORDER BY id",
             "logo": "SELECT hash FROM logos WHERE company_id=%s AND data IS NOT NULL"}.items()}
+        cv = con.execute("SELECT v.* FROM cvs v JOIN companies c ON c.key=v.key WHERE c.id=%s", (cid,))
+        wished = con.execute("SELECT * FROM wishes")
         found = {name: cur.fetchall() for name, cur in found.items()}
     if not found["company"]:
         raise HTTPException(404)
@@ -174,8 +176,10 @@ def company(request: Request, cid: int):
             found_here.remove(best)
             url = best["value"]
             contacts.append((kind, "mailto:" + url if kind == "email" else url, re.sub(r"^https?://(www\.)?", "", url)))
+    cv = cv.fetchone()
+    wish = wishes.build(cv, {r["title"]: wishes.view(r) for r in wished.fetchall()})["sums"] if cv else None
     return templates.TemplateResponse(request, "company.html", dict(
-        contacts=contacts,
+        contacts=contacts, wish=wish,
         c=c, signals=signals, findings=findings, sources=sources, pages=pages, logo=logo, also=also, statuses=db.STATUSES))
 
 
@@ -242,6 +246,110 @@ async def login(request: Request):
 def add_companies(text, ethiopian):
     with database() as con:
         return resolve.add_many(con, text, ethiopian)
+
+
+@app.get("/cv")
+def wish_cv(request: Request, target: str = Query("", alias="for"), view: str = "cv"):
+    return cv_page(request, target, view)
+
+
+def cv_page(request, target, view, answer="", problem=""):
+    """One company's CV: written out (cv), only what is proven (real), as text (md), the message to them, or what is left.
+    Without a company it is only the list to pick one from."""
+    with database() as con:
+        cvs = wishes.every(con)
+        names = {r["key"]: r for r in con.execute("""SELECT c.key, c.id, c.name, l.hash logo FROM companies c
+            LEFT JOIN logos l ON l.company_id=c.id AND l.data IS NOT NULL WHERE c.key=ANY(%s)""",
+                                                  ([cv["key"] for cv in cvs] + [target],))}
+        me, facts = wishes.about_me(con), None
+        if view in ("left", "claude") or target and not any(cv["key"] == target and cv["items"] for cv in cvs):
+            facts = [con.execute(sql, (target,)).fetchall() for sql in (
+                "SELECT * FROM companies WHERE key=%s",
+                "SELECT s.* FROM signals s JOIN companies c ON c.id=s.company_id WHERE c.key=%s ORDER BY s.id",
+                "SELECT f.* FROM findings f JOIN companies c ON c.id=f.company_id WHERE c.key=%s ORDER BY f.id")]
+    if not target:
+        return templates.TemplateResponse(request, "cvs.html", dict(
+            cvs=[cv for cv in cvs if cv["key"] in names and cv["items"]], names=names))
+    if target not in names:
+        raise HTTPException(404)
+    cv = next((cv for cv in cvs if cv["key"] == target), None) or dict(
+        key=target, items=[], asks=[], sums=wishes.summary([]), message={})
+    real = view in ("real", "realmd")
+    items = [w for w in cv["items"] if not real or w["state"] == "real"]
+    if view in ("md", "realmd"):
+        name = re.sub(r"[^a-z0-9]+", "-", names[target]["name"].lower()).strip("-") or "company"
+        return Response(wishes.markdown(me, cv, items, not real), media_type="text/markdown; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{"" if real else "wish-"}cv-{name}.md"'})
+    prompt = ask.request(facts[0][0], facts[1], facts[2]) if facts else ""
+    link = "https://claude.ai/new?" + urlencode({"q": prompt}, quote_via=quote)
+    page = "cv.html" if view in ("left", "claude") or not cv["items"] else "message.html" if view == "message" and cv["message"] else "cvdoc.html"
+    return templates.TemplateResponse(request, page, dict(
+        cv=cv, c=names[target], items=items, sums=cv["sums"], real=real, me=me, prompt=prompt, answer=answer, problem=problem,
+        link=link if len(link) <= ask.LINK_LIMIT else "https://claude.ai/new", groups=wishes.skill_groups(items), note=wishes.WISH_NOTE,
+        view="left" if page == "cv.html" else "message" if page == "message.html" else "real" if real else "cv",
+        kinds=wishes.KINDS, states=wishes.STATES, others=[(o["key"], names[o["key"]]["name"]) for o in cvs if o["key"] in names]))
+
+
+@app.post("/cv/me")
+async def save_me(request: Request):
+    form = await read_form(request)
+    await run_in_threadpool(change_wish, wishes.save_me, *(form.get(k, [""])[0] for k in ("name", "contact", "education")))
+    return RedirectResponse("/cv?" + urlencode({"for": form.get("for", [""])[0]}), 303)
+
+
+def change_wish(what, *args):
+    with database() as con:
+        return what(con, *args)
+
+
+def back_to_cv(key, wid=None):
+    return RedirectResponse("/cv?" + urlencode({"for": key, "view": "left"}) + (f"#w{wid}" if wid else ""), 303)
+
+
+@app.post("/cv")
+async def add_wish(request: Request):
+    form = await read_form(request)
+    one = {k: form.get(k, [""])[0] for k in ("for", "kind", "title", "line", "why", "stack", "steps")}
+
+    def add(con):
+        if not con.execute("SELECT 1 FROM companies WHERE key=%s", (one["for"],)).fetchone():
+            raise HTTPException(404)
+        return wishes.add(con, one["for"], one["kind"], one["title"], one["line"], one["steps"].splitlines(), one["why"], one["stack"])
+    if not await run_in_threadpool(change_wish, add):
+        raise HTTPException(422, "needs a title, a CV line and at least one step")
+    return back_to_cv(one["for"])
+
+
+@app.post("/cv/answer")
+async def save_answer(request: Request):
+    """Claude's answer, pasted back. When it cannot be read, the page comes back with the text still in the box."""
+    form = await read_form(request)
+    key, answer = form.get("for", [""])[0], form.get("answer", [""])[0]
+
+    def save(con):
+        if not con.execute("SELECT 1 FROM companies WHERE key=%s", (key,)).fetchone():
+            raise HTTPException(404)
+        ask.save(con, key, ask.read(answer))
+    try:
+        await run_in_threadpool(change_wish, save)
+    except ValueError as e:
+        page = await run_in_threadpool(cv_page, request, key, "claude", answer[:100000], str(e))
+        page.status_code = 422
+        return page
+    return RedirectResponse("/cv?" + urlencode({"for": key}), 303)
+
+
+@app.post("/cv/{wid}")
+async def mark_wish(request: Request, wid: int):
+    form = await read_form(request)
+    key = form.get("for", [""])[0]
+    if "remove" in form:
+        ok = await run_in_threadpool(change_wish, wishes.drop, key, wid)
+    else:
+        ok = await run_in_threadpool(change_wish, wishes.mark, wid, form.get("step", []), form.get("proof", [""])[0])
+    if not ok:
+        raise HTTPException(404)
+    return back_to_cv(key, None if "remove" in form else wid)
 
 
 @app.get("/add-many")
