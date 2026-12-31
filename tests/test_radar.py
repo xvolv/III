@@ -415,7 +415,7 @@ class RadarTest(unittest.TestCase):
         self.assertEqual(post("acme.io", answer).status_code, 303)
         page = http.get("/cv?for=acme.io").text
         self.assertTrue(all(x in page for x in ("Rust engineer", "Dug &lt;b&gt;deep", "Fast", "Sal Secret", "<title>Wish CV for")))
-        self.assertIn("Rust engineer", http.get("/company/1").text)
+        self.assertIn("Open the wish CV for Acme", http.get("/company/1").text)
         for bad in ("hello", answer[:80] + "}", "{}", '{"role": "x", "lines": 5}', '{"role": 1, "lines": [1]}'):
             page = post("acme.io", bad)
             self.assertEqual(page.status_code, 422, bad)

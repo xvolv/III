@@ -8,7 +8,7 @@ from . import wishes
 
 LINK_LIMIT = 8000  # a longer request makes a link that browsers or claude.ai may refuse
 
-RULES = """Write my "wish CV" for {name}: the CV of the person they would hire on the spot. It is a goal to work towards, not a CV I send as true. Aim for the perfect person. Do not ask about my level or background, and do not make it smaller to fit me.
+RULES = """Write my "wish CV" for {name}: the CV of the person they would hire on the spot. It is a goal to work towards, not a CV I send as true. Aim for the perfect person. Do not ask about my level or background, and do not make it smaller to fit me. Never write junior, intern, entry level, graduate or anything else about my level, in any field, even if their job post uses that word.
 
 FIRST, search the web and read {name}'s own pages ({website}): product, docs, engineering blog, case studies, careers. Find what is technically hard for them, in their own words. A job opening is not needed. If they list none, plan a direct message that offers a small paid piece of work.
 

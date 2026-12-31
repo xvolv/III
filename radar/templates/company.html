@@ -30,7 +30,7 @@ main{padding-top:0}
 .rail dt{font-size:11.5px;color:var(--dim)}.rail dd{margin:0;font-size:13.5px;font-weight:600}.rail dd::first-letter{text-transform:uppercase}
 @media(min-width:701px) and (max-width:1440px){main{padding-right:78px}}
 /* On a phone only the red button stays; the list opens over the page and never moves it. */
-@media(max-width:700px){.wishbar{padding-right:58px}.rail{right:0;width:44px;border-right:0;box-shadow:0 2px 10px rgba(0,0,0,.22)}.rail.open{width:264px}.rail button{height:var(--bar,46px);transition:height .4s cubic-bezier(.3,1,.4,1)}.rail.open button{height:46px}
+@media(max-width:700px){.rail{right:0;width:44px;border-right:0;box-shadow:0 2px 10px rgba(0,0,0,.22)}.rail.open{width:264px}.rail button{height:var(--bar,46px);transition:height .4s cubic-bezier(.3,1,.4,1)}.rail.open button{height:46px}
 .rail .fold{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .4s cubic-bezier(.3,1,.4,1),visibility .4s}.rail.open .fold{grid-template-rows:1fr;visibility:visible}}
 @media(prefers-reduced-motion:reduce){.rail,.rail *{transition:none!important}}
 .state{border:0;margin:22px 0 0;padding:0}
@@ -55,13 +55,25 @@ main{padding-top:0}
 .reads details[open]{grid-column:1/-1}
 .reads details[open] summary{margin-bottom:8px;border-color:#e00000;background:#e00000;color:#fff}
 .said{margin-top:8px;font-size:14px}.said summary{cursor:pointer;color:var(--dim)}
-.wishbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;margin:0 0 32px;padding:12px 18px;background:#111;color:#fff;text-decoration:none}
-.wishbar:hover{background:#e00000}
-.builds{margin:0 0 40px}
-.builds>h2{margin:0 0 10px;font-size:24px;letter-spacing:-.02em}
+/* Radar sends the CV to the company: a ticket you press. The dark edge below shrinks as it goes down. */
+.wishbar{--deep:4px;position:relative;isolation:isolate;display:inline-flex;align-items:center;height:42px;margin:0 0 36px;padding:0 18px;color:#e00000;text-decoration:none;user-select:none;transition:transform .12s}
+.wishbar::before,.wishbar::after{content:"";position:absolute;z-index:-1;left:0;right:0}
+.wishbar::before{top:0;bottom:0;background:#e00000;-webkit-mask:radial-gradient(circle at 0 50%,transparent 6px,#000 6.5px) 0 0/51% 100% no-repeat,radial-gradient(circle at 100% 50%,transparent 6px,#000 6.5px) 100% 0/51% 100% no-repeat;mask:radial-gradient(circle at 0 50%,transparent 6px,#000 6.5px) 0 0/51% 100% no-repeat,radial-gradient(circle at 100% 50%,transparent 6px,#000 6.5px) 100% 0/51% 100% no-repeat}
+.wishbar::after{top:100%;height:var(--deep);background:#8f0000;transition:height .12s}
+.wishbar:hover{--deep:6px;transform:translateY(-2px)}.wishbar:active{--deep:0px;transform:translateY(4px)}.wishbar:focus-visible{outline:2px solid #111;outline-offset:7px}
+.wishbar>img,.wishbar>.logo{flex:none;width:30px;height:30px;border:0}.wishbar>.logo{padding:3px;background:#fff;font-size:17px}.wishbar>span.logo{padding:0;color:#111}
+.wire{position:relative;flex:none;width:92px;height:30px}.wire::before{content:"";position:absolute;top:14px;left:4px;right:4px;height:2px;background:repeating-linear-gradient(90deg,rgba(255,255,255,.75) 0 5px,transparent 5px 9px)}
+.paper{position:absolute;top:0;left:33px;width:26px;height:30px;padding:5px 4px;background:#fff;transition:left .4s cubic-bezier(.4,0,.2,1)}.paper b{display:block;margin-bottom:3px;font-size:11px;line-height:1}.paper i{display:block;height:2px;margin-top:2px;background:#bbb}.wishbar:hover .paper{left:60px}
+.paper.none{padding:0;background:#e00000;border:1.5px dashed #fff;color:#fff}.paper.none b{margin:0;font-size:20px;line-height:26px;text-align:center}
+@media(prefers-reduced-motion:reduce){.wishbar,.wishbar *,.wishbar::after{transition:none}}
+.builds{margin:0 0 48px}
+.pitch{display:flex;align-items:flex-start;justify-content:space-between;gap:28px 56px}.pitch>div{min-width:0}.pitch p{margin:0}.pitch .wishbar{flex:none;margin:0}
+/* the summary is the main thing on the page: **bold**, the way a computer writes it */
+.builds .says{max-width:900px;color:#111;font:700 30px/1.36 Consolas,"Cascadia Mono",Menlo,monospace;letter-spacing:-.02em;text-wrap:balance;overflow-wrap:break-word}.says i{color:#e00000;font-style:normal}
+.builds .says.mid{font-size:24px}.builds .says.long{max-width:940px;font-size:19px;line-height:1.5;letter-spacing:0}
+@media(max-width:700px){.pitch{flex-direction:column-reverse}.builds .says{font-size:21px}.builds .says.mid{font-size:18px}.builds .says.long{font-size:16px}}
 .builds h3{margin:22px 0 10px;font-size:15px}
-.lead{max-width:80ch;margin:0;font-size:18px;line-height:1.55}
-.builds details{margin-top:8px;max-width:90ch}.builds summary{cursor:pointer;color:#c00000}
+.builds details{margin:14px 0 0;max-width:90ch}.builds summary{cursor:pointer;color:#c00000}
 .items{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
 .items a{display:block;padding:14px 16px;border:1px solid #e00000;color:var(--ink);text-decoration:none}
 .items a:hover{background:#fff5f5}
@@ -105,7 +117,13 @@ main{padding-top:0}
 {% set does = findings.fact|selectattr('topic','equalto','What they do')|map(attribute='text')|first if findings.fact else none %}
 {% set summary = signals.summary[0].value if signals.summary else none %}
 {% set lead = does or summary or c.description or c.one_liner %}
-<a class="wishbar" href="/cv?for={{ c.key|urlencode }}">{% if cv %}<b>Your wish CV for {{ c.name }}</b><span>{{ cv.role }}</span>{% else %}<b>Get a wish CV for {{ c.name }}</b>{% endif %}</a>
+<section class="builds" aria-label="What they build"><div class="pitch"><div>
+{% if lead %}<p class="says{{ ' long' if lead|length > 200 else ' mid' if lead|length > 110 }}"><i aria-hidden="true">**</i>{{ lead|truncate(500) }}<i aria-hidden="true">**</i></p>{% else %}<p class="dim">{{ 'Their website does not say it in words the app could read. Open the pages below.' if c.scanned_at and not c.scan_error else 'Not known yet, because their website has not been read.' }}</p>{% endif %}
+{% if c.description and (c.description != lead or c.description|length > 500) %}<details><summary>Longer description</summary><pre>{{ c.description }}</pre></details>{% endif %}
+</div>
+{% set go = ("Open the wish CV for " if cv else "Get a wish CV for ") ~ c.name %}<a class="wishbar" href="/cv?for={{ c.key|urlencode }}" aria-label="{{ go }}" title="{{ go }}"><img src="/icon.png" alt=""><span class="wire">{% if cv %}<span class="paper"><b>CV</b><i></i><i></i></span>{% else %}<span class="paper none"><b>+</b></span>{% endif %}</span>{% if logo %}<img class="logo" src="/logo/{{ c.id }}?v={{ logo.hash }}" alt="">{% else %}<span class="logo" aria-hidden="true">{{ c.name[:1]|upper }}</span>{% endif %}</a></div>
+{% for k, t in (('product','Products and services'),('project','Projects and customers')) %}{% if signals[k] %}<h3>{{ t }}</h3><div class="items">{% for s in signals[k]|sort(attribute='id') %}<a href="{{ s.source_url|safe_url }}" rel="noreferrer"><b>{{ s.value }}</b>{% if s.detail %}<span>{{ s.detail|truncate(170) }}</span>{% endif %}</a>{% endfor %}</div>{% endif %}{% endfor %}
+</section>
 <script>{
 const rail=document.getElementById("rail"),toggle=rail.firstElementChild,wide=matchMedia("(min-width:701px)");
 // The rail starts level with the black CV bar. Both heights depend on the company and the screen.
@@ -118,11 +136,6 @@ toggle.addEventListener("click",()=>show(!rail.classList.contains("open"),true))
 document.addEventListener("click",e=>{if(!wide.matches&&!rail.contains(e.target))show(false)});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&rail.classList.contains("open")){show(false,true);toggle.focus()}});
 }</script>
-<section class="builds"><h2>What they build</h2>
-{% if lead %}<p class="lead">{{ lead|truncate(500) }}</p>{% else %}<p class="dim">{{ 'Their website does not say it in words the app could read. Open the pages below.' if c.scanned_at and not c.scan_error else 'Not known yet, because their website has not been read.' }}</p>{% endif %}
-{% if c.description and (c.description != lead or c.description|length > 500) %}<details><summary>Longer description</summary><pre>{{ c.description }}</pre></details>{% endif %}
-{% for k, t in (('product','Products and services'),('project','Projects and customers')) %}{% if signals[k] %}<h3>{{ t }}</h3><div class="items">{% for s in signals[k]|sort(attribute='id') %}<a href="{{ s.source_url|safe_url }}" rel="noreferrer"><b>{{ s.value }}</b>{% if s.detail %}<span>{{ s.detail|truncate(170) }}</span>{% endif %}</a>{% endfor %}</div>{% endif %}{% endfor %}
-</section>
 {% macro signal_lists(kinds) %}{% for k,t in kinds %}{% if signals[k] %}<h2>{{ t }}{% if signals[k]|length > 5 %} <span class="dim small">{{ signals[k]|length }}</span>{% endif %}</h2><ul class="scroll">
 {% for s in signals[k] %}<li>{% if s.value.startswith('https://') %}<a href="{{ s.value }}" rel="noreferrer">{{ s.value|replace('https://www.','')|replace('https://','') }}</a>{% else %}{{ s.value }}{% endif %} <span class="dim">{{ s.detail }}</span> <a class="small" href="{{ s.source_url|safe_url }}" rel="noreferrer">source</a></li>{% endfor %}</ul>{% endif %}{% endfor %}{% endmacro %}
 {% macro pages_read() %}<h2>Pages read</h2>{% if c.scan_error %}<p>Last scan failed: {{ c.scan_error }}</p>{% endif %}
