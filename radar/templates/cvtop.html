@@ -1,15 +1,39 @@
-<style>
-.cvtop{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between}
-.tabs{display:flex}.tabs a{padding:8px 18px;border:1px solid #ccc;margin-left:-1px;color:var(--ink);text-decoration:none}
-.tabs a.on{position:relative;background:#e00000;border-color:#e00000;color:#fff;font-weight:600}
-.tabs a:not(.on):hover{color:#c00000;background:#fff5f5}
-.who{display:flex;align-items:center;gap:12px}.who .logo{width:42px;height:42px;padding:4px;border:1px solid var(--line)}
-.ways{display:flex;gap:8px}
+{% from "icons.html" import face %}<style>
+.cvtop{position:relative;display:flex;gap:12px 28px;align-items:center}
+.swap{min-width:0}.swap summary{display:flex;align-items:center;gap:12px;cursor:pointer;list-style:none}.swap summary::-webkit-details-marker{display:none}
+.swap summary .logo{width:42px;height:42px;padding:4px;border:1px solid var(--line)}.swap h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.swap summary::after{content:"";flex:none;width:8px;height:8px;margin:-5px 4px 0 0;border:solid #666;border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .25s,margin .25s}
+.swap[open] summary::after{margin-top:5px;transform:rotate(225deg)}.swap summary:hover::after,.swap[open] summary::after{border-color:#e00000}
+.swap summary:focus-visible,.tabs a:focus-visible,.ways a:focus-visible{outline:2px solid #111;outline-offset:3px}
+.swap>div{position:absolute;z-index:20;top:calc(100% + 14px);left:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:min(660px,100%);max-height:62vh;overflow-y:auto;padding:6px;background:#fff;border:1px solid #e00000;box-shadow:0 14px 36px rgba(0,0,0,.16)}
+.swap[open]>div{animation:drop .22s ease-out}@keyframes drop{from{opacity:0;transform:translateY(-8px)}}
+.swap>div a{display:flex;align-items:center;gap:10px;min-width:0;padding:7px 9px;color:var(--ink);font-size:14.5px;text-decoration:none}
+.swap>div .logo{width:26px;height:26px;font-size:13px}.swap>div b{overflow:hidden;font-weight:400;text-overflow:ellipsis;white-space:nowrap}
+.swap>div a:hover{background:#fff5f5;color:#c00000}.swap>div [aria-current] b{color:#e00000;font-weight:700}
+.ways a{display:flex;align-items:center;gap:8px;height:42px;color:#555;text-decoration:none;white-space:nowrap}.ways a:hover{color:#e00000}
+.tabs{display:flex;gap:3px;margin-left:10px;padding:3px;background:#f1f1f1}.tabs:empty{display:none}
+.tabs a{display:flex;align-items:center;justify-content:center;gap:8px;min-width:104px;height:34px;padding:0 16px;color:#555;font-size:14.5px;font-weight:500;text-decoration:none;white-space:nowrap;transition:color .15s,background .15s}
+.tabs a:not(.on):hover{color:#e00000}
+.tabs a.on{background:#fff;color:#e00000;font-weight:600;box-shadow:0 1px 4px rgba(0,0,0,.18)}
+.ways{display:flex;gap:24px;margin-left:auto}
+@media(max-width:700px){.cvtop{flex-wrap:wrap;gap:4px 8px}.swap{flex:1 1 0}.swap summary{gap:8px}.swap summary .logo{width:40px;height:40px}.swap h1{font-size:19px}.swap>div{grid-template-columns:1fr 1fr;top:calc(100% + 12px)}
+.ways{gap:4px}.ways a{justify-content:center;width:40px;height:40px}.ways span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.tabs{order:1;flex:1 0 100%;margin:4px 0 0}.tabs a{flex:1;height:32px}}
+@media(prefers-reduced-motion:reduce){.swap>div{animation:none!important}}
+.tools{display:flex;border:1px solid #ccc}
+.tools>*{display:grid;justify-items:center;gap:5px;flex:1 1 0;min-width:0;padding:10px 4px 8px;border:0;border-left:1px solid var(--line);border-radius:0;background:none;color:#333;font:500 12.5px/1.2 system-ui,sans-serif;text-decoration:none;cursor:pointer}
+.tools>:first-child{border-left:0;color:#e00000}
+.tools span{white-space:nowrap}@media(max-width:700px){.tools>*{padding:10px 1px 8px;font-size:12px}}
+.tools svg{transition:transform .2s}.tools>:hover,.tools>[aria-expanded=true]{color:#e00000}.tools>:hover svg{transform:translateY(-2px)}
+.tools>:focus-visible{outline:2px solid #111;outline-offset:-3px}
 .pick select{border-radius:0;height:42px;max-width:200px}
-@media(max-width:700px){.cvtop{gap:8px 10px}.cvtop .who{flex:1 0 calc(100% - 190px);gap:8px;min-width:0}.cvtop .pick{flex:1 1 120px}.who .logo{width:40px;height:40px}.who h1{overflow:hidden;font-size:18px;text-overflow:ellipsis;white-space:nowrap}.tabs a{padding:8px 10px;font-size:14px}.pick select{width:100%;max-width:none;height:38px}.ways .btn{height:38px;padding:0 10px;font-size:14px}}
 </style>
+{% macro mark(x) %}{% if x.logo %}<img class="logo" src="/logo/{{ x.id }}?v={{ x.logo }}" alt="">{% else %}<span class="logo" aria-hidden="true">{{ x.name[:1]|upper }}</span>{% endif %}{% endmacro %}
 {% set q = c.key|urlencode %}
-{% include "back.html" %}<header class="top"><div class="cvtop"><div class="who">{% if c.logo %}<img class="logo" src="/logo/{{ c.id }}?v={{ c.logo }}" alt="">{% else %}<span class="logo" aria-hidden="true">{{ c.name[:1]|upper }}</span>{% endif %}<h1>{{ c.name }}</h1></div>
-<nav class="tabs" aria-label="View">{% if cv %}{% for v, t in (('cv','CV'),('message','Message')) %}<a href="/cv?for={{ q }}&amp;view={{ v }}"{% if v == view %} class="on" aria-current="page"{% endif %}>{{ t }}</a>{% endfor %}{% endif %}</nav>
-<form class="pick" action="/cv"><select name="for" aria-label="CV for another company" onchange="this.form.submit()">{% if c.key not in others|map('first') %}<option value="{{ c.key }}" selected>{{ c.name }}</option>{% endif %}{% for k, n in others %}<option value="{{ k }}"{% if k == c.key %} selected{% endif %}>{{ n }}</option>{% endfor %}</select><noscript><button>Go</button></noscript></form>
-<nav class="ways" aria-label="Go to"><a class="btn" href="/cv">All CVs</a><a class="btn" href="/company/{{ c.id }}">Their page</a></nav></div></header>
+{% include "back.html" %}<header class="top"><div class="cvtop"><details class="swap" id="swap"><summary title="Open the CV for another company">{{ mark(c) }}<h1>{{ c.name }}</h1></summary>
+<div>{% for o in others %}<a href="/cv?for={{ o.key|urlencode }}"{% if o.key == c.key %} aria-current="true"{% endif %}>{{ mark(o) }}<b>{{ o.name }}</b></a>{% endfor %}</div></details>
+<nav class="tabs" aria-label="View">{% if cv %}{% for v, t in (('cv','CV'),('message','Message')) %}<a href="/cv?for={{ q }}&amp;view={{ v }}"{% if v == view %} class="on" aria-current="page"{% endif %}>{{ face(v, t, 18) }}</a>{% endfor %}{% endif %}</nav>
+<nav class="ways" aria-label="Go to"><a href="/cv" title="All CVs">{{ face('all', 'All CVs', 18) }}</a><a href="/company/{{ c.id }}" title="Their page">{{ face('company', 'Their page', 18) }}</a></nav></div></header>
+<script>{const swap=document.getElementById("swap");
+document.addEventListener("click",e=>{if(!swap.contains(e.target))swap.open=false});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&swap.open){swap.open=false;swap.firstElementChild.focus()}});}</script>

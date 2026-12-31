@@ -64,7 +64,7 @@ def save(con, key, cv):
 
 def about_me(con):
     row = con.execute("SELECT name, contact, education FROM me").fetchone()
-    return dict(row) if row else dict(name="", contact="", education="")
+    return {k: "\n".join(filter(None, map(str.strip, row[k].splitlines()))) if row else "" for k in ("name", "contact", "education")}
 
 
 def reach(contact):

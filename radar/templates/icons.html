@@ -9,3 +9,18 @@
 'phone': '<path fill="none" stroke="#e00000" stroke-width="1.8" stroke-linejoin="round" d="M7.500 2.500H4a2 2 0 0 0-2 2.200C3 14 10 21 19.300 22a2 2 0 0 0 2.200-2v-3.500l-5-2-2.200 2.200a15 15 0 0 1-7-7L9.500 7.500z"/>',
 'place': '<g fill="none" stroke="#e00000" stroke-width="1.8"><path d="M12 22.500C6 16 4 13 4 9.500a8 8 0 0 1 16 0c0 3.500-2 6.500-8 13z"/><circle cx="12" cy="9.500" r="2.800"/></g>'
 } %}
+{# the row of icons with a label under each, beside a CV or a message #}
+{% set tools = {
+'cv': '<path d="M5 2.500h9.500L19 7v14.500H5zM14 2.500V7.500h5M8.500 12h7M8.500 16h7"/>',
+'message': '<path d="M3 4h18v13H11l-5 4v-4H3zM7.500 8.500h9M7.500 12.500h6"/>',
+'all': '<path d="M3.500 3.500h7v7h-7zM13.500 3.500h7v7h-7zM3.500 13.500h7v7h-7zM13.500 13.500h7v7h-7z"/>',
+'company': '<path d="M4 21.500v-19h10v19M14 8.500h6v13M2 21.500h20M7.500 7h3M7.500 11h3M7.500 15h3"/>',
+'print': '<path d="M6 8V2.500h12V8M6 17H2.500V8h19v9H18M6 13.500h12v8H6z"/>',
+'edit': '<path d="M3 21l1-5L16.500 3.500l4 4L8 20zM13.500 6.500l4 4"/>',
+'rewrite': '<path d="M10 3l1.900 5.600L17.500 10.500l-5.600 1.900L10 18l-1.900-5.600L2.500 10.500l5.600-1.900zM18.500 14.500l1 2.500 2.500 1-2.500 1-1 2.500-1-2.500-2.500-1 2.500-1z"/>',
+'download': '<path d="M12 3v12M7 10.500l5 5 5-5M3.500 20.500h17"/>',
+'contact': '<circle cx="12" cy="7.500" r="4.500"/><path d="M3.500 21.500c0-9.500 17-9.500 17 0"/>',
+'copy': '<path d="M8.500 8.500h12v12h-12zM15.500 8.500v-5h-12v12h5"/>',
+'mail': '<path d="M2 5h20v14H2zM2.500 5.500 12 13l9.500-7.500"/>'
+} %}
+{% macro face(icon, label, size=22) %}<svg width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">{{ tools[icon]|safe }}</svg><span>{{ label }}</span>{% endmacro %}

@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block title %}{{ 'Wish CV' if cv.wish else 'CV' }} for {{ c.name }}{% endblock %}{% block body %}{% from "icons.html" import icons %}
+{% extends "base.html" %}{% block title %}{{ 'Wish CV' if cv.wish else 'CV' }} for {{ c.name }}{% endblock %}{% block body %}{% from "icons.html" import icons, face %}
 <style>
 .desk{display:grid;grid-template-columns:minmax(0,794px) minmax(200px,1fr);gap:36px;align-items:start;margin:28px 0 60px}
 .sheet{border:1px solid #ccc;padding:52px 56px;background:#fff;color:#111;font-size:14.5px;line-height:1.5}
@@ -17,11 +17,9 @@
 .sheet .when{flex:none;font-size:13.5px;color:#555}.sheet .org{font-size:14px;color:#555}
 .sheet ul{margin:5px 0 0;padding-left:18px}.sheet li{margin:2px 0}.sheet .uses{margin-top:4px;font-size:13px;color:#666}
 .sheet dl{display:grid;grid-template-columns:150px 1fr;gap:4px 12px;margin:0}.sheet dt{font-weight:600}.sheet dd{margin:0}
-.beside{position:sticky;top:96px;display:grid;gap:14px}.beside .big{display:block;width:100%;border-radius:0;background:#e00000;border:1px solid #e00000;color:#fff;font-weight:600;padding:11px 16px;text-align:center;text-decoration:none}
-.beside .big.plain{background:#fff;color:#c00000}.beside .big:hover{background:#111;border-color:#111;color:#fff}
-.look h2{margin:10px 0 6px;font-size:16px}.look ul{margin:0;padding:0;list-style:none}.look li{padding:7px 0;border-bottom:1px solid var(--line);font-size:14.5px}
-.beside details{border:1px solid #ccc;padding:10px 14px}.beside summary{cursor:pointer;font-weight:600}
-.beside label{display:block;margin-top:10px;font-size:14px;font-weight:600}.beside input,.beside textarea{display:block;width:100%;margin-top:3px;border-radius:0;font-weight:400}.beside details button{margin-top:10px;border-radius:0}
+.beside{position:sticky;top:96px;display:grid;gap:14px}.look h2{margin:10px 0 6px;font-size:16px}.look ul{margin:0;padding:0;list-style:none}.look li{padding:7px 0;border-bottom:1px solid var(--line);font-size:14.5px}
+.beside form{padding:4px 14px 14px;border:1px solid #ccc}
+.beside label{display:block;margin-top:10px;font-size:14px;font-weight:600}.beside input,.beside textarea{display:block;width:100%;margin-top:3px;border-radius:0;font-weight:400}.beside form button{margin-top:12px;border-radius:0;background:#e00000;border-color:#e00000;font-weight:600}
 @media(max-width:1000px){.desk{grid-template-columns:1fr;gap:20px}.beside{position:static;order:-1}}
 @media(max-width:600px){.sheet .top1{display:block}.sheet .reach,.sheet .reach.many{display:flex;flex-wrap:wrap;gap:5px 16px;margin-top:14px}.sheet{padding:24px 18px}.sheet dl{grid-template-columns:1fr}.sheet dd{margin-bottom:6px}.sheet .row1{display:block}}
 @page{size:A4;margin:14mm 15mm}
@@ -39,13 +37,11 @@
 {% if groups %}<h2>Skills</h2><dl>{% for k, v in groups.items() %}<dt>{{ k }}</dt><dd>{{ v|join(', ') }}</dd>{% endfor %}</dl>{% endif %}
 {% if me.education %}<h2>Education</h2>{% for x in me.education.splitlines() %}<div>{{ x }}</div>{% endfor %}{% endif %}
 </section>
-<aside class="beside"><button class="big" onclick="print()">Print or save as PDF</button>
-<a class="big plain" href="/cv?for={{ c.key|urlencode }}&amp;view=edit">Edit</a>
-<a class="big plain" href="/cv?for={{ c.key|urlencode }}&amp;view=claude">Rewrite with your Claude</a>
-<a class="big plain" href="/cv?for={{ c.key|urlencode }}&amp;view=md">Download as Markdown</a>
-{% if 'email' not in reach|map(attribute='kind') %}<p class="nomail">Your CV has no email address. Add it below, so they can reply to you.</p>{% endif %}
-<details{% if not me.name %} open{% endif %}><summary>Your name and contact</summary><form method="post" action="/cv/me"><input type="hidden" name="for" value="{{ c.key }}">
+<aside class="beside">{% set at = '/cv?for=' ~ c.key|urlencode %}<div class="tools"><button type="button" onclick="print()" title="Print or save as PDF">{{ face('print', 'Print') }}</button><a href="{{ at }}&amp;view=edit" title="Edit this CV">{{ face('edit', 'Edit') }}</a><a href="{{ at }}&amp;view=claude" title="Rewrite with your Claude">{{ face('rewrite', 'Rewrite') }}</a><a href="{{ at }}&amp;view=md" title="Download as Markdown">{{ face('download', 'Markdown') }}</a><button type="button" id="who" aria-controls="me" aria-expanded="{{ 'false' if me.name else 'true' }}" title="Your name and contact">{{ face('contact', 'Contact') }}</button></div>
+{% if 'email' not in reach|map(attribute='kind') %}<p class="nomail">Your CV has no email address. Add it under Contact, so they can reply to you.</p>{% endif %}
+<form id="me" method="post" action="/cv/me"{% if me.name %} hidden{% endif %}><input type="hidden" name="for" value="{{ c.key }}">
 <label>Name<input name="name" value="{{ me.name }}"></label><label>Contact, one per line<textarea name="contact" rows="4">{{ me.contact }}</textarea></label>
-<label>Education, one per line<textarea name="education" rows="3">{{ me.education }}</textarea></label><button>Save</button></form></details>
+<label>Education, one per line<textarea name="education" rows="3">{{ me.education }}</textarea></label><button>Save</button></form>
+<script>document.getElementById("who").onclick=e=>{const f=document.getElementById("me");f.hidden=!f.hidden;e.currentTarget.setAttribute("aria-expanded",!f.hidden)}</script>
 {% if cv.asks %}<section class="look"><h2>What {{ c.name }} looks for</h2><ul>{% for a in cv.asks %}<li>{{ a }}</li>{% endfor %}</ul></section>{% endif %}</aside></div>
 {% endblock %}

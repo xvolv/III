@@ -1,18 +1,14 @@
-{% extends "base.html" %}{% block title %}Message to {{ c.name }}{% endblock %}{% block body %}
+{% extends "base.html" %}{% block title %}Message to {{ c.name }}{% endblock %}{% block body %}{% from "icons.html" import face %}
 <style>
 .desk{display:grid;grid-template-columns:minmax(0,720px) minmax(220px,1fr);gap:36px;align-items:start;margin:28px 0 60px}
 .mail{border:1px solid #ccc}.mail div{padding:11px 20px;border-bottom:1px solid #ddd}.mail div b{display:inline-block;width:74px;font-weight:400;color:#666}
 .mail pre{margin:0;padding:20px;font:inherit;font-size:16px;line-height:1.6;white-space:pre-wrap;background:none;border:0}
 .beside{display:grid;gap:14px}.beside p{margin:0;font-size:15px}
-.beside button,.beside .big{border-radius:0;background:#e00000;border:1px solid #e00000;color:#fff;font-weight:600;padding:11px 16px;text-align:center;text-decoration:none}
-.beside .plain{background:#fff;color:#c00000}
-.beside button:hover,.beside .big:hover{background:#111;border-color:#111;color:#fff}
 @media(max-width:900px){.desk{grid-template-columns:1fr}.beside{order:-1}}
 </style>
 {% include "cvtop.html" %}
 {% set body = cv.message.body if cv.message.plain else cv.message.body ~ '\n\n' ~ (me.name or 'Your name') ~ '\n' ~ me.contact %}
 <div class="desk">{% if cv.message.body %}<section class="mail"><div><b>To</b>{{ cv.message.to }}</div><div><b>Subject</b>{{ cv.message.subject }}</div><pre id="body">{{ body }}</pre></section>{% else %}<p>No message for {{ c.name }} yet. Write one under Edit.</p>{% endif %}
-<aside class="beside"><button onclick="navigator.clipboard.writeText(document.getElementById('body').textContent).then(()=>this.textContent='Copied')">Copy message</button>
-{% if '@' in cv.message.to %}<a class="big" href="mailto:{{ cv.message.to }}?subject={{ cv.message.subject|urlencode }}&amp;body={{ body|urlencode }}">Open in your email</a>{% endif %}<a class="big plain" href="/cv?for={{ c.key|urlencode }}&amp;view=edit#message">Edit</a>
+<aside class="beside"><div class="tools">{% if cv.message.body %}<button type="button" onclick="navigator.clipboard.writeText(document.getElementById('body').textContent).then(()=>this.lastElementChild.textContent='Copied')" title="Copy the message">{{ face('copy', 'Copy') }}</button>{% endif %}{% if '@' in cv.message.to %}<a href="mailto:{{ cv.message.to }}?subject={{ cv.message.subject|urlencode }}&amp;body={{ body|urlencode }}" title="Open in your email">{{ face('mail', 'Email') }}</a>{% endif %}<a href="/cv?for={{ c.key|urlencode }}&amp;view=edit#message" title="Edit this message">{{ face('edit', 'Edit') }}</a></div>
 {% if cv.send %}<p><b>How to reach them:</b> {{ cv.send }}</p>{% endif %}{% if cv.warning %}<p><b>Know this:</b> {{ cv.warning }}</p>{% endif %}</aside></div>
 {% endblock %}
