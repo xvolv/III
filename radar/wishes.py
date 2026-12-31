@@ -1,9 +1,9 @@
 """Wish CVs: for each company, the CV of the person it would hire on the spot. Each CV is its own text, free to edit."""
 import json
+import re
 
 from . import db
 
-WISH_NOTE = "Wish CV: the person this company would hire at once. These are goals, and the numbers are targets."
 KINDS = {"experience": "Experience", "project": "Projects"}
 SKILLS = {  # how a CV groups them; anything else is under Tools
     "Languages": "Python, Rust, TypeScript, JavaScript, SQL, Go, PHP, Dart",
@@ -67,6 +67,25 @@ def about_me(con):
     return dict(row) if row else dict(name="", contact="", education="")
 
 
+def reach(contact):
+    """Each contact line as what it is (which icon), its text, and the link behind it when there is one."""
+    out = []
+    for x in filter(None, map(str.strip, contact.splitlines())):
+        bare = re.sub(r"^(https?://)?(www\.)?", "", x, flags=re.I).rstrip("/")
+        host = bare.split("/")[0].lower()
+        site = {"linkedin.com": "linkedin", "github.com": "github", "x.com": "x", "twitter.com": "x", "t.me": "telegram"}
+        if re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", x):
+            out.append(dict(kind="email", text=x, url="mailto:" + x))
+        elif re.fullmatch(r"\+?[\d\s()-]{7,}", x):
+            out.append(dict(kind="phone", text=x, url="tel:" + re.sub(r"[^\d+]", "", x)))
+        elif re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}", host) and " " not in bare:
+            out.append(dict(kind=site.get(host, "website"), text=bare, url="https://" + bare))
+        else:
+            out.append(dict(kind="" if "@" in x or ":" in x else "place", text=x, url=""))
+    order = ("place", "phone", "email", "linkedin", "github", "website", "x", "telegram", "")
+    return sorted(out, key=lambda r: order.index(r["kind"]))
+
+
 def save_me(con, name, contact, education):
     con.execute("""INSERT INTO me(id,name,contact,education) VALUES(1,%s,%s,%s) ON CONFLICT(id) DO UPDATE SET
         name=excluded.name, contact=excluded.contact, education=excluded.education""",
@@ -75,7 +94,7 @@ def save_me(con, name, contact, education):
 
 def markdown(me, cv):
     """The same CV as text, for companies that only read .md files."""
-    out = [f"# {me['name'] or 'Your name'}", " · ".join(me["contact"].splitlines()), f"> {WISH_NOTE}" if cv["wish"] else "",
+    out = [f"# {me['name'] or 'Your name'}", " · ".join(me["contact"].splitlines()),
            f"**{cv['role']}**" if cv["role"] else "", cv["intro"]]
     for kind, title in KINDS.items():
         mine = [w for w in cv["items"] if w["kind"] == kind]

@@ -29,7 +29,7 @@
 <button type="button" class="addrow" id="more">Add another</button>
 <h2 id="message">Message</h2><div class="top2"><div><label>To<input name="to" value="{{ cv.message.to if cv }}" maxlength="200"></label><br><label>Subject<input name="subject" value="{{ cv.message.subject if cv }}" maxlength="200"></label></div>
 <label>Text<textarea name="body" rows="9">{{ cv.message.body if cv }}</textarea></label></div>
-<div class="keepbar"><button>Save</button><a href="/cv?for={{ c.key|urlencode }}">Cancel</a><label><input type="checkbox" name="wish" value="1"{% if not cv or cv.wish %} checked{% endif %}> Print the red “Wish CV” note at the top</label></div></form>
+<div class="keepbar"><button>Save</button><a href="/cv?for={{ c.key|urlencode }}">Cancel</a><label><input type="checkbox" name="wish" value="1"{% if not cv or cv.wish %} checked{% endif %}> Still a wish CV (puts “wish” in the file name)</label></div></form>
 <template id="blank">{{ block(empty) }}</template>
 <script>
 const rows=document.getElementById("rows");

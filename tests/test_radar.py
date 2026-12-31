@@ -414,7 +414,7 @@ class RadarTest(unittest.TestCase):
         post = lambda key, text: http.post("/cv/answer", data={"for": key, "answer": text})
         self.assertEqual(post("acme.io", answer).status_code, 303)
         page = http.get("/cv?for=acme.io").text
-        self.assertTrue(all(x in page for x in ("Rust engineer", "Dug &lt;b&gt;deep", "Fast", "Sal Secret", wishes.WISH_NOTE)))
+        self.assertTrue(all(x in page for x in ("Rust engineer", "Dug &lt;b&gt;deep", "Fast", "Sal Secret", "<title>Wish CV for")))
         self.assertIn("Rust engineer", http.get("/company/1").text)
         for bad in ("hello", answer[:80] + "}", "{}", '{"role": "x", "lines": 5}', '{"role": 1, "lines": [1]}'):
             page = post("acme.io", bad)
@@ -422,6 +422,12 @@ class RadarTest(unittest.TestCase):
             self.assertIn('role="alert"', page.text)
         self.assertEqual(post("nobody.io", answer).status_code, 404)
         self.assertEqual([w["title"] for w in wishes.every(self.con, "acme.io")[0]["items"]], ["Deep dig"])  # a bad answer changes nothing
+
+    def test_contact_icons(self):
+        got = wishes.reach("https://www.linkedin.com/in/me/\ngithub.com/me\nme@acme.io\n+251 911 23 20 30\nt.me/me\nsala.codes\nEthiopia (GMT+3)\n\nSkype: javascript:x")
+        self.assertEqual([r["kind"] for r in got], ["place", "phone", "email", "linkedin", "github", "website", "telegram", ""])
+        self.assertEqual([r["url"] for r in got], ["", "tel:+251911232030", "mailto:me@acme.io", "https://linkedin.com/in/me",
+                                                   "https://github.com/me", "https://sala.codes", "https://t.me/me", ""])
 
     def test_edit_cv(self):
         self.add()
@@ -436,10 +442,10 @@ class RadarTest(unittest.TestCase):
                          [("First", "One", ["Two"], ["Rust", "SQL"], ""), ("Second", "Three", [], [], "2027")])
         self.assertIn("Hello", http.get("/cv?for=acme.io&view=message").text)
         text = http.get("/cv?for=acme.io&view=md").text
-        self.assertTrue(all(x in text for x in (wishes.WISH_NOTE, "- One\n- Two", "**Languages:** Rust, SQL")), text)
+        self.assertTrue(all(x in text for x in ("- One\n- Two", "**Languages:** Rust, SQL")), text)
         del form["wish"]
         http.post("/cv/edit", data=form)
-        self.assertNotIn(wishes.WISH_NOTE, http.get("/cv?for=acme.io").text + http.get("/cv?for=acme.io&view=md").text)
+        self.assertIn("<title>CV for", http.get("/cv?for=acme.io").text)
         self.assertEqual(http.post("/cv/edit", data=form | {"title": ["", "", ""]}).status_code, 422)
         self.assertEqual(http.post("/cv/edit", data=form | {"for": "nobody.io"}).status_code, 404)
         self.assertEqual((http.get("/cv").status_code, http.get("/cv?for=nobody.io").status_code), (200, 404))

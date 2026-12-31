@@ -1,31 +1,36 @@
-{% extends "base.html" %}{% block title %}{{ 'Wish CV' if cv.wish else 'CV' }} for {{ c.name }}{% endblock %}{% block body %}
+{% extends "base.html" %}{% block title %}{{ 'Wish CV' if cv.wish else 'CV' }} for {{ c.name }}{% endblock %}{% block body %}{% from "icons.html" import icons %}
 <style>
 .desk{display:grid;grid-template-columns:minmax(0,794px) minmax(200px,1fr);gap:36px;align-items:start;margin:28px 0 60px}
 .sheet{border:1px solid #ccc;padding:52px 56px;background:#fff;color:#111;font-size:14.5px;line-height:1.5}
-.sheet h1{margin:0;font-size:32px;letter-spacing:-.03em;line-height:1.1}.sheet .as{margin:4px 0 6px;font-size:17px;color:#c00000;font-weight:600}
-.sheet .reach{display:flex;flex-wrap:wrap;gap:2px 16px;font-size:13.5px;color:#444}.sheet .intro{margin:16px 0 0;font-size:15px}
+.sheet h1{margin:0;font-size:32px;letter-spacing:-.03em;line-height:1.1}.sheet .as{margin:7px 0 0;font-size:15px;font-weight:700}
+.sheet .intro{margin:20px 0 0;font-size:15px}
+.sheet .top1{display:flex;justify-content:space-between;align-items:center;gap:28px}
+.sheet .reach{flex:none;display:grid;gap:3px 20px;font-size:12.5px;line-height:1.4;color:#111}
+.sheet .reach.many{grid-template-rows:repeat(var(--rows),auto);grid-auto-flow:column}
+.sheet .reach>*{display:flex;align-items:center;gap:9px;color:inherit;text-decoration:none}.sheet .reach a:hover{color:#c00000}
+.sheet .reach svg{flex:none;width:13px;height:13px}
+.reach [fill]:not([fill=none]):not([fill="#fff"]),.reach .place path,.reach .phone path,.reach .email rect{fill:#111}.reach [stroke]{stroke:#111}.reach .place circle{fill:#fff}.reach .email path{stroke:#fff}
+.nomail{margin:0;padding:10px 14px;border:1px solid #e00000;color:#c00000;font-size:14px;line-height:1.45}
 .sheet h2{margin:24px 0 10px;padding-bottom:4px;border-bottom:1.5px solid #111;font-size:16px;letter-spacing:0}
 .sheet article{margin:0 0 15px;break-inside:avoid}.sheet h2{break-after:avoid}
 .sheet .row1{display:flex;justify-content:space-between;gap:16px;align-items:baseline}.sheet h3{margin:0;font-size:15.5px;line-height:1.35}
 .sheet .when{flex:none;font-size:13.5px;color:#555}.sheet .org{font-size:14px;color:#555}
 .sheet ul{margin:5px 0 0;padding-left:18px}.sheet li{margin:2px 0}.sheet .uses{margin-top:4px;font-size:13px;color:#666}
 .sheet dl{display:grid;grid-template-columns:150px 1fr;gap:4px 12px;margin:0}.sheet dt{font-weight:600}.sheet dd{margin:0}
-.wishnote{margin:0 0 18px;padding:5px 10px;border:1px dashed #c00000;color:#c00000;font-size:12.5px}
 .beside{position:sticky;top:96px;display:grid;gap:14px}.beside .big{display:block;width:100%;border-radius:0;background:#e00000;border:1px solid #e00000;color:#fff;font-weight:600;padding:11px 16px;text-align:center;text-decoration:none}
 .beside .big.plain{background:#fff;color:#c00000}.beside .big:hover{background:#111;border-color:#111;color:#fff}
 .look h2{margin:10px 0 6px;font-size:16px}.look ul{margin:0;padding:0;list-style:none}.look li{padding:7px 0;border-bottom:1px solid var(--line);font-size:14.5px}
 .beside details{border:1px solid #ccc;padding:10px 14px}.beside summary{cursor:pointer;font-weight:600}
 .beside label{display:block;margin-top:10px;font-size:14px;font-weight:600}.beside input,.beside textarea{display:block;width:100%;margin-top:3px;border-radius:0;font-weight:400}.beside details button{margin-top:10px;border-radius:0}
 @media(max-width:1000px){.desk{grid-template-columns:1fr;gap:20px}.beside{position:static;order:-1}}
-@media(max-width:600px){.sheet{padding:24px 18px}.sheet dl{grid-template-columns:1fr}.sheet dd{margin-bottom:6px}.sheet .row1{display:block}}
+@media(max-width:600px){.sheet .top1{display:block}.sheet .reach,.sheet .reach.many{display:flex;flex-wrap:wrap;gap:5px 16px;margin-top:14px}.sheet{padding:24px 18px}.sheet dl{grid-template-columns:1fr}.sheet dd{margin-bottom:6px}.sheet .row1{display:block}}
 @page{size:A4;margin:14mm 15mm}
-@media print{.top,.beside{display:none!important}.desk{display:block;margin:0}.sheet{border:0;padding:0;font-size:10.5pt}main,body{padding:0!important;margin:0!important;max-width:none!important;width:auto!important}}
+@media print{.sheet .reach svg{print-color-adjust:exact;-webkit-print-color-adjust:exact}.top,.beside{display:none!important}.desk{display:block;margin:0}.sheet{border:0;padding:0;font-size:10.5pt}main,body{padding:0!important;margin:0!important;max-width:none!important;width:auto!important}}
 </style>
 {% include "cvtop.html" %}
 <div class="desk"><section class="sheet" aria-label="CV">
-{% if cv.wish %}<p class="wishnote">{{ note }}</p>{% endif %}
-<h1>{{ me.name or 'Your name' }}</h1><p class="as">{{ cv.role }}</p>
-<div class="reach">{% for x in me.contact.splitlines() %}<span>{{ x }}</span>{% endfor %}</div>
+<div class="top1"><div><h1>{{ me.name or 'Your name' }}</h1><p class="as">{{ cv.role }}</p></div>
+<div class="reach{% if reach|length > 5 %} many" style="--rows:{{ (reach|length + 1) // 2 }}{% endif %}">{% for r in reach %}{% if r.url %}<a href="{{ r.url }}">{% else %}<span>{% endif %}{% if r.kind %}<svg class="{{ r.kind }}" viewBox="0 0 24 24" aria-hidden="true">{{ icons[r.kind]|safe }}</svg>{% endif %}{{ r.text }}{% if r.url %}</a>{% else %}</span>{% endif %}{% endfor %}</div></div>
 <p class="intro">{{ cv.intro }}</p>
 {% for kind, title in kinds.items() %}{% set mine = cv['items']|selectattr('kind','equalto',kind)|list %}{% if mine %}<h2>{{ title }}</h2>
 {% for w in mine %}<article><div class="row1"><h3>{{ w.title }}</h3>{% if w.dates %}<span class="when">{{ w.dates }}</span>{% endif %}</div>{% if w.org %}<div class="org">{{ w.org }}</div>{% endif %}
@@ -38,6 +43,7 @@
 <a class="big plain" href="/cv?for={{ c.key|urlencode }}&amp;view=edit">Edit</a>
 <a class="big plain" href="/cv?for={{ c.key|urlencode }}&amp;view=claude">Rewrite with your Claude</a>
 <a class="big plain" href="/cv?for={{ c.key|urlencode }}&amp;view=md">Download as Markdown</a>
+{% if 'email' not in reach|map(attribute='kind') %}<p class="nomail">Your CV has no email address. Add it below, so they can reply to you.</p>{% endif %}
 <details{% if not me.name %} open{% endif %}><summary>Your name and contact</summary><form method="post" action="/cv/me"><input type="hidden" name="for" value="{{ c.key }}">
 <label>Name<input name="name" value="{{ me.name }}"></label><label>Contact, one per line<textarea name="contact" rows="4">{{ me.contact }}</textarea></label>
 <label>Education, one per line<textarea name="education" rows="3">{{ me.education }}</textarea></label><button>Save</button></form></details>

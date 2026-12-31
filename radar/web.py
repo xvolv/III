@@ -279,9 +279,9 @@ def cv_page(request, target, view, answer="", problem=""):
     prompt = ask.request(*facts[0], *facts[1:]) if facts else ""
     link = "https://claude.ai/new?" + urlencode({"q": prompt}, quote_via=quote)
     return templates.TemplateResponse(request, page, dict(
-        cv=cv, c=names[target], me=me, view="message" if view == "message" else "cv", prompt=prompt, answer=answer, problem=problem,
+        cv=cv, c=names[target], me=me, reach=wishes.reach(me["contact"]), view="message" if view == "message" else "cv", prompt=prompt, answer=answer, problem=problem,
         link=link if len(link) <= ask.LINK_LIMIT else "https://claude.ai/new", groups=wishes.skill_groups(cv["items"]) if cv else {},
-        note=wishes.WISH_NOTE, kinds=wishes.KINDS, others=[(o["key"], names[o["key"]]["name"]) for o in cvs]))
+        kinds=wishes.KINDS, others=[(o["key"], names[o["key"]]["name"]) for o in cvs]))
 
 
 @app.post("/cv/me")
