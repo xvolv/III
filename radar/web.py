@@ -1,6 +1,7 @@
 """The website: runs on this computer and on Vercel."""
 import re
 import threading
+from collections import Counter
 from contextlib import contextmanager
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -282,6 +283,84 @@ def cv_page(request, target, view, answer="", problem=""):
         cv=cv, c=names[target], me=me, reach=wishes.reach(me["contact"]), view="message" if view == "message" else "cv", prompt=prompt, answer=answer, problem=problem,
         link=link if len(link) <= ask.LINK_LIMIT else "https://claude.ai/new", groups=wishes.skill_groups(cv["items"]) if cv else {},
         kinds=wishes.KINDS, others=[names[o["key"]] for o in cvs]))
+
+
+@app.get("/projects")
+def projects(request: Request, view: str = ""):
+    with database() as con:
+        found = wishes.projects(con)
+        names = {r["key"]: r for r in con.execute("""SELECT c.key, c.id, c.name, l.hash logo FROM companies c
+            LEFT JOIN logos l ON l.company_id=c.id AND l.data IS NOT NULL WHERE c.key=ANY(%s)""", (list({k for p in found for k in p["companies"]}),))}
+    for p in found:
+        p["brief"] = wishes.brief(p, [names[k]["name"] for k in p["companies"] if k in names])
+    if view == "md":
+        return Response("\n\n---\n\n".join(p["brief"] for p in found) + "\n", media_type="text/markdown; charset=utf-8",
+                        headers={"Content-Disposition": 'attachment; filename="projects.md"'})
+    topics = Counter(p["topic"] for p in found if p["topic"])
+    return templates.TemplateResponse(request, "projects.html", dict(projects=found, names=names, topics=topics))
+
+
+@app.get("/ideas")
+def ideas(request: Request, target: str = Query("", alias="for"), q: str = ""):
+    return ideas_page(request, target, q)
+
+
+def ideas_page(request, target, q="", answer="", problem="", found=None):
+    """Project ideas for one company: choose it, ask Claude with what the app knows, then choose from the answer (found)."""
+    with database() as con:
+        if not target:
+            word = "%" + re.sub(r"([\\%_])", r"\\\1", q.strip()[:100]) + "%"
+            rows = con.execute("""SELECT c.key, c.id, c.name, c.one_liner, l.hash logo FROM companies c LEFT JOIN logos l ON l.company_id=c.id AND l.data IS NOT NULL
+                LEFT JOIN cvs v ON v.key=c.key WHERE CASE WHEN %s THEN c.name ILIKE %s OR c.domain ILIKE %s ELSE v.key IS NOT NULL END
+                ORDER BY lower(c.name)=lower(%s) DESC, length(c.name)*(%s)::int, v.place, c.name LIMIT 30""", (bool(q.strip()), word, word, q.strip(), bool(q.strip()))).fetchall()
+            return templates.TemplateResponse(request, "ideas.html", dict(c=None, rows=rows, q=q))
+        c = con.execute("SELECT c.*, l.hash logo FROM companies c LEFT JOIN logos l ON l.company_id=c.id AND l.data IS NOT NULL WHERE c.key=%s", (target,)).fetchone()
+        if not c:
+            raise HTTPException(404)
+        signals = con.execute("SELECT * FROM signals WHERE company_id=%s ORDER BY id", (c["id"],)).fetchall()
+        findings = con.execute("SELECT * FROM findings WHERE company_id=%s ORDER BY id", (c["id"],)).fetchall()
+        sources = [SOURCES.get(r["source"], r["source"]) for r in con.execute("SELECT DISTINCT source FROM sources WHERE company_id=%s ORDER BY 1", (c["id"],))]
+        have = [p["title"] for p in wishes.projects(con)]
+    facts, rivals = ask.know(c, signals, findings), ask.rivalry(c, signals, sources)
+    for size in (900, 600, 300, 0):  # the notes give way first when the link gets too long
+        prompt = ask.ideas_request(c, facts | {"My notes": facts["My notes"][:size]}, rivals, have)
+        link = "https://claude.ai/new?" + urlencode({"q": prompt}, quote_via=quote)
+        if len(link) <= ask.LINK_LIMIT:
+            break
+    return templates.TemplateResponse(request, "ideas.html", dict(
+        c=c, facts=facts, rivals=rivals, prompt=prompt, link=link if len(link) <= ask.LINK_LIMIT else "https://claude.ai/new", fits=len(link) <= ask.LINK_LIMIT,
+        answer=answer, problem=problem, found=found, have=set(have)))
+
+
+@app.post("/ideas")
+async def answer_ideas(request: Request):
+    """Claude's answer, pasted back. Nothing is saved until ideas are chosen: then the same text comes again, with their numbers."""
+    form = await read_form(request)
+    key, answer, picked = form.get("for", [""])[0], form.get("answer", [""])[0], form.get("pick", [])
+    try:
+        found = ask.read_ideas(answer)
+    except ValueError as e:
+        page = await run_in_threadpool(ideas_page, request, key, "", answer[:100000], str(e))
+        page.status_code = 422
+        return page
+    chosen = [x for i, x in enumerate(found[1]) if str(i) in picked]
+    if not chosen:
+        return await run_in_threadpool(ideas_page, request, key, "", answer[:100000], "Choose at least one idea." if "choose" in form else "", found)
+
+    def save(con):
+        must_exist(con, key)
+        for x in chosen:
+            wishes.add_idea(con, key, x)
+    await run_in_threadpool(change_wish, save)
+    return RedirectResponse("/projects", 303)
+
+
+@app.post("/projects/remove")
+async def remove_idea(request: Request):
+    """Only an added idea can be removed. The projects of a CV go when the CV changes."""
+    title = (await read_form(request)).get("title", [""])[0]
+    await run_in_threadpool(change_wish, lambda con: con.execute("DELETE FROM projects WHERE title=%s AND line<>''", (title,)))
+    return RedirectResponse("/projects", 303)
 
 
 @app.post("/cv/me")

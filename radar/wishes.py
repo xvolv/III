@@ -5,6 +5,8 @@ import re
 from . import db
 
 KINDS = {"experience": "Experience", "project": "Projects"}
+IDEA = {"why": "Why it fits them", "exists": "What already exists", "weak": "The weak point", "rivals": "The competition"}
+TOPICS = ("Money", "Systems", "AI", "Data", "Products")
 SKILLS = {  # how a CV groups them; anything else is under Tools
     "Languages": "Python, Rust, TypeScript, JavaScript, SQL, Go, PHP, Dart",
     "Backend and data": "PostgreSQL, MySQL, FastAPI, Node.js, NestJS, Laravel, Redis, Kafka, OpenAPI, Payments, Data pipelines, Data modeling, "
@@ -42,6 +44,49 @@ def every(con, key=None):
     return [dict(key=r["key"], role=r["role"], intro=r["intro"], send=r["send"], warning=r["warning"], wish=bool(r["note"]),
                  asks=[a["ask"] for a in json.loads(r["asks"])], message=json.loads(r["message"]),
                  items=[w for w in map(line, json.loads(r["lines"])) if w]) for r in rows]
+
+
+def projects(con):
+    """Every project the CVs name and every added idea, once: its text, the plan to build it and the companies it is for."""
+    out = {}
+    for cv in every(con):
+        for w in cv["items"]:
+            if w["kind"] == "project":
+                out.setdefault(w["title"], dict(title=w["title"], line=w["line"], stack=w["stack"], companies=[]))["companies"].append(cv["key"])
+    plans = {}
+    for r in con.execute("SELECT * FROM projects"):
+        plans[r["title"]] = dict(topic=r["topic"], hard=r["hard"], place=r["place"], idea=bool(r["line"]),
+                                 **{k: json.loads(r[k]) for k in ("steps", "tests", "goals", "extra")})
+        if r["line"]:
+            p = out.setdefault(r["title"], dict(title=r["title"], line=r["line"], stack=json.loads(r["stack"]), companies=[]))
+            p["companies"] = list(dict.fromkeys(p["companies"] + json.loads(r["companies"])))
+    none = dict(topic="", hard="", place=1000, idea=False, steps=[], tests=[], goals=[], extra={})  # a project from a newly written CV has no plan yet
+    return sorted((p | plans.get(t, none) for t, p in out.items()), key=lambda p: (p["place"], -len(p["companies"]), p["title"]))
+
+
+def add_idea(con, key, idea):
+    """Put one idea in the list. When a project with this title is already there, it only gets one more company."""
+    old = con.execute("SELECT companies, line FROM projects WHERE title=%s FOR UPDATE", (idea["title"],)).fetchone()
+    companies = json.dumps(list(dict.fromkeys((json.loads(old["companies"]) if old else []) + [key])))
+    if old:
+        con.execute("UPDATE projects SET companies=%s, line=CASE WHEN line='' THEN %s ELSE line END WHERE title=%s", (companies, idea["line"], idea["title"]))
+        return
+    con.execute("""INSERT INTO projects(title,topic,line,hard,steps,tests,goals,stack,companies,extra,place) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0)""",
+                (idea["title"], idea["topic"], idea["line"], idea["hard"], *(json.dumps(idea[k]) for k in ("steps", "tests", "goals", "stack")),
+                 companies, json.dumps(idea["extra"])))
+
+
+def brief(p, names):
+    """One project as text that any AI can work from."""
+    out = [f"# {p['title']}", p["line"], f"**Skills:** {', '.join(p['stack'])}" if p["stack"] else "",
+           f"**Useful for:** {', '.join(names)}" if names else "", f"## The hard part\n{p['hard']}" if p["hard"] else ""]
+    out += [f"## {title}\n{p['extra'][k]}" for k, title in IDEA.items() if p["extra"].get(k)]
+    if p["extra"].get("evidence"):
+        out.append("## Found in their code\n" + "\n".join("- " + x for x in p["extra"]["evidence"]))
+    for key, title in (("steps", "Build it"), ("tests", "Try to break it"), ("goals", "Numbers to reach")):
+        if p[key]:
+            out.append(f"## {title}\n" + "\n".join((f"{i}. " if key == "steps" else "- ") + x for i, x in enumerate(p[key], 1)))
+    return "\n\n".join(x for x in out if x)
 
 
 def skill_groups(items):

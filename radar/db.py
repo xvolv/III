@@ -59,6 +59,13 @@ CREATE TABLE IF NOT EXISTS cvs(  -- one CV per company; note is 1 while it still
   warning TEXT NOT NULL DEFAULT '', asks TEXT NOT NULL DEFAULT '[]', lines TEXT NOT NULL DEFAULT '[]',
   message TEXT NOT NULL DEFAULT '{}', place INTEGER NOT NULL DEFAULT 100);
 ALTER TABLE cvs ADD COLUMN IF NOT EXISTS note INTEGER NOT NULL DEFAULT 1;
+CREATE TABLE IF NOT EXISTS projects(  -- how to build a project that CVs name; the CVs say which companies it is for
+  title TEXT PRIMARY KEY, topic TEXT NOT NULL DEFAULT '', hard TEXT NOT NULL DEFAULT '', steps TEXT NOT NULL DEFAULT '[]',
+  tests TEXT NOT NULL DEFAULT '[]', goals TEXT NOT NULL DEFAULT '[]', place INTEGER NOT NULL DEFAULT 100);
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS line TEXT NOT NULL DEFAULT '';  -- only a project that was added as an idea has its own line, skills and companies
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS stack TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS companies TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS extra TEXT NOT NULL DEFAULT '{}';
 CREATE TABLE IF NOT EXISTS me(  -- the top and the education part of every CV
   id INTEGER PRIMARY KEY DEFAULT 1 CHECK(id=1), name TEXT NOT NULL DEFAULT '', contact TEXT NOT NULL DEFAULT '', education TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS login_failures(ip TEXT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now());

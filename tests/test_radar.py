@@ -44,7 +44,7 @@ class RadarTest(unittest.TestCase):
     def setUp(self):
         self.con = db.connect(URL)
         self.addCleanup(self.con.close)
-        self.con.execute("TRUNCATE companies, sources, pages, signals, findings, logos, login_failures, cvs, me RESTART IDENTITY")
+        self.con.execute("TRUNCATE companies, sources, pages, signals, findings, logos, login_failures, cvs, projects, me RESTART IDENTITY")
 
     def add(self, **kw):
         base = dict(name="Acme", source="yc", external_id="1", source_url="https://yc/1", website="https://www.acme.io/x")
@@ -422,6 +422,59 @@ class RadarTest(unittest.TestCase):
             self.assertIn('role="alert"', page.text)
         self.assertEqual(post("nobody.io", answer).status_code, 404)
         self.assertEqual([w["title"] for w in wishes.every(self.con, "acme.io")[0]["items"]], ["Deep dig"])  # a bad answer changes nothing
+
+    def test_projects(self):
+        self.add()
+        cv = dict(role="Engineer", intro="", send="", warning="", asks=[], message={}, wish=True,
+                  items=[wishes.line({"title": t, "line": f"Built {t} <b>", "stack": ["Go"]}) for t in ("New one", "Ledger")]
+                  + [wishes.line({"kind": "job", "title": "A job", "line": "Worked"})])
+        wishes.save(self.con, "acme.io", cv)
+        self.con.execute("""INSERT INTO projects(title, topic, hard, steps, place) VALUES('Ledger', 'Money', 'Stay exact', '["Write it"]', 1),
+            ('In no CV', 'Money', '', '[]', 2)""")
+        self.con.commit()
+        self.assertEqual([(p["title"], p["companies"], p["steps"]) for p in wishes.projects(self.con)],
+                         [("Ledger", ["acme.io"], ["Write it"]), ("New one", ["acme.io"], [])])
+        page = self.site().get("/projects").text
+        self.assertTrue(all(x in page for x in ("Stay exact", "Built New one &lt;b&gt;", "/cv?for=acme.io")), page)
+        self.assertNotIn("A job", page)
+        text = self.site().get("/projects?view=md").text
+        self.assertTrue(text.startswith("# Ledger\n\nBuilt Ledger <b>\n\n**Skills:** Go\n\n**Useful for:** Acme\n\n## The hard part\nStay exact\n\n## Build it\n1. Write it"), text)
+
+    def test_ideas_from_claude(self):
+        self.add()
+        http = self.site()
+        self.assertIn("/ideas?for=acme.io", http.get("/ideas?q=acm").text)
+        self.assertNotIn("/ideas?for=acme.io", http.get("/ideas?q=%25").text)
+        page = http.get("/ideas?for=acme.io").text
+        self.assertTrue(all(x in page for x in ("HONESTY RULES", "EVIDENCE FLOOR", "NO CONFIDENT FILLING", "BUILD VS FIX", "&#34;Acme might need...&#34; is not allowed", "Open jobs the app found", "none, look for it", "https://claude.ai/new?q=")))
+        self.assertEqual(http.get("/ideas?for=nobody.io").status_code, 404)
+        idea = {"title": "Crash <b> lab", "topic": "systems", "line": "Breaks it", "weak": "Few care", "steps": ["One", 5], "links": ["javascript:alert(1)", "https://acme.io/docs"]}
+        answer = "Sure:\n" + json.dumps({"competition": {"level": 9, "why": "Many apply"}, "ideas": [idea, {"title": "No line"}, 7, {"title": "Other", "line": "Else"}]})
+        post = lambda **more: http.post("/ideas", data={"for": "acme.io", "answer": answer} | more)
+        page = post().text
+        self.assertTrue(all(x in page for x in ("Very hard", "Many apply", "Crash &lt;b&gt; lab", "Few care", "No proof given. This idea breaks the rules.")), page)
+        self.assertNotIn('href="javascript', page)
+        self.assertEqual(wishes.projects(self.con), [])  # nothing is saved before it is chosen
+        self.assertIn("Choose at least one", post(choose="1").text)
+        self.assertEqual(post(pick="0").status_code, 303)
+        self.assertEqual([(p["title"], p["topic"], p["companies"], p["steps"], p["idea"]) for p in wishes.projects(self.con)],
+                         [("Crash <b> lab", "Systems", ["acme.io"], ["One"], True)])
+        post(pick="0")
+        self.assertEqual(wishes.projects(self.con)[0]["companies"], ["acme.io"])
+        self.assertIn("Few care", http.get("/projects?view=md").text)
+        page = post(answer='{"no_access": "I cannot access their code", "research_plan": ["Read <i>"], "ideas": []}').text
+        self.assertTrue("I cannot access their code" in page and "Read &lt;i&gt;" in page and "Add to projects" not in page, page)
+        proof = json.dumps({"ideas": [idea | {"title": "Proved", "evidence": ["src/queue.go", 4], "links": []}]})
+        page = post(answer=proof).text
+        self.assertTrue("src/queue.go" in page and "breaks the rules" not in page, page)
+        post(answer=proof, pick="0")
+        self.assertIn("## Found in their code\n- src/queue.go", http.get("/projects?view=md").text)
+        http.post("/projects/remove", data={"title": "Proved"})
+        for bad in ("hello", "{}", '{"ideas": 5}', '{"competition": 3, "ideas": [1]}', "{" * 20000 + "}"):
+            self.assertEqual(http.post("/ideas", data={"for": "acme.io", "answer": bad}).status_code, 422, bad[:20])
+        self.assertEqual(http.post("/projects/remove", data={"title": "Crash <b> lab"}).status_code, 303)
+        self.con.rollback()
+        self.assertEqual(wishes.projects(self.con), [])
 
     def test_contact_icons(self):
         got = wishes.reach("https://www.linkedin.com/in/me/\ngithub.com/me\nme@acme.io\n+251 911 23 20 30\nt.me/me\nsala.codes\nEthiopia (GMT+3)\n\nSkype: javascript:x")
