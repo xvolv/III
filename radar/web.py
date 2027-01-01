@@ -9,11 +9,11 @@ from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from psycopg_pool import ConnectionPool
 
-from . import ask, auth, db, resolve, wishes
+from . import ask, auth, connector, db, resolve, wishes
 
 app = FastAPI(title="Company Radar", docs_url=None, redoc_url=None, openapi_url=None)
 _pool, _pool_lock = None, threading.Lock()
@@ -37,7 +37,7 @@ def database():
 async def require_login(request: Request, call_next):
     if auth.problem():
         return PlainTextResponse(auth.problem(), 503)
-    if auth.password() and request.url.path not in PUBLIC and not auth.valid_cookie(request.cookies.get(auth.COOKIE)):
+    if auth.password() and request.url.path not in PUBLIC and not request.url.path.startswith("/claude/") and not auth.valid_cookie(request.cookies.get(auth.COOKIE)):
         return RedirectResponse("/login", 303)
     response = await call_next(request)
     response.headers.setdefault("Cache-Control", "private, no-store")
@@ -69,8 +69,8 @@ def page_numbers(page, last):
     return out
 
 
-@app.get("/")
-def index(request: Request, q: str = "", source: str = "", hiring: str = "", remote: str = "", email: str = "", fresh: str = "", ethiopia: str = "", page: int = 1, status: str = ""):
+def filters(q="", source="", hiring="", remote="", email="", fresh="", ethiopia="", status=""):
+    """The WHERE part, and its values, for a list of companies."""
     where, args = [], []
     if q:
         where.append("(name ILIKE %s OR one_liner ILIKE %s OR description ILIKE %s OR domain ILIKE %s OR industry ILIKE %s"
@@ -98,7 +98,12 @@ def index(request: Request, q: str = "", source: str = "", hiring: str = "", rem
         args.append(db.ago(1))
     if ethiopia:
         where.append(db.IN_ETHIOPIA)
-    clause, args = " AND ".join(where), [db.clean(a) for a in args]
+    return " AND ".join(where) or "TRUE", [db.clean(a) for a in args]
+
+
+@app.get("/")
+def index(request: Request, q: str = "", source: str = "", hiring: str = "", remote: str = "", email: str = "", fresh: str = "", ethiopia: str = "", page: int = 1, status: str = ""):
+    clause, args = filters(q, source, hiring, remote, email, fresh, ethiopia, status)
     page = min(max(1, page), 1_000_000)
     listing = f"""WITH c AS (SELECT c.*, ROW_NUMBER() OVER (ORDER BY (status='studied') DESC, (status='interesting') DESC,
             (SELECT MIN(source)='et_directory' AND MAX(source)='et_directory' FROM sources s WHERE s.company_id=c.id),
@@ -392,6 +397,40 @@ async def remove_idea(request: Request):
     title = (await read_form(request)).get("title", [""])[0]
     await run_in_threadpool(change_wish, lambda con: con.execute("DELETE FROM projects WHERE title=%s AND line<>''", (title,)))
     return RedirectResponse("/projects", 303)
+
+
+@app.get("/connect")
+def connect(request: Request):
+    with database() as con:
+        key = connector.secret(con)
+    return templates.TemplateResponse(request, "connect.html", dict(link=f"{'https' if auth.hosted() else request.url.scheme}://{request.url.netloc}/claude/{key}" if key else "", home=not auth.hosted()))
+
+
+@app.post("/connect")
+async def change_link(request: Request):
+    form = await read_form(request)
+    await run_in_threadpool(change_wish, connector.close if "off" in form else connector.make)
+    return RedirectResponse("/connect", 303)
+
+
+@app.post("/claude/{key}")
+async def claude(request: Request, key: str):
+    """Claude's own way in. It has no cookie: the secret in the address is the key, and it can only read."""
+    origin = request.headers.get("origin")
+    if origin and urlsplit(origin).netloc not in (request.headers.get("host"), "claude.ai", "claude.com"):
+        raise HTTPException(403)
+    body = await request.body()
+    if len(body) > 100_000:
+        raise HTTPException(413)
+
+    def reply():
+        with database() as con, con.transaction():
+            con.execute("SET TRANSACTION READ ONLY")  # the database itself refuses any change from here
+            if not connector.allowed(con, key):
+                raise HTTPException(404)
+            return connector.answer(con, filters, connector.read(body), request.headers.get("mcp-protocol-version", ""))
+    status, answer = await run_in_threadpool(reply)
+    return Response(status_code=status) if answer is None else JSONResponse(answer, status)
 
 
 @app.post("/cv/me")

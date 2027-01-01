@@ -66,6 +66,8 @@ ALTER TABLE projects ADD COLUMN IF NOT EXISTS line TEXT NOT NULL DEFAULT '';  --
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS stack TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS companies TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS extra TEXT NOT NULL DEFAULT '{}';
+CREATE TABLE IF NOT EXISTS claude_link(  -- the secret part of the link Claude reads through; no row means it is shut
+  id INTEGER PRIMARY KEY CHECK(id=1), secret TEXT NOT NULL, made_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS me(  -- the top and the education part of every CV
   id INTEGER PRIMARY KEY DEFAULT 1 CHECK(id=1), name TEXT NOT NULL DEFAULT '', contact TEXT NOT NULL DEFAULT '', education TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS login_failures(ip TEXT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now());

@@ -57,7 +57,10 @@ def request(company, signals, findings):
 
 IDEAS = """Suggest software projects I can build to win remote work with {name} ({website}). Real engineering that their own engineers would respect, not AI slop.
 
-HONESTY RULES. These come before everything else:
+{honesty}
+
+{good}"""
+HONESTY = """HONESTY RULES. These come before everything else:
 - Search the web and open {name}'s own pages before you answer. If you cannot open them, say so and stop. Do not answer from memory.
 - Never invent numbers, customers, job posts, applicants or quotes. "Not found" is a good answer.
 - No praise and no selling. If {name} is a bad target, or an idea is weak, say it plainly.
@@ -67,9 +70,8 @@ HONESTY RULES. These come before everything else:
 - EVIDENCE FLOOR. If {name} has public GitHub repos or an open-source codebase, you must either (a) inspect the actual code and cite commit hashes, file paths, or specific bugs, or (b) explicitly say "I cannot access their code" at the top of your response and give me a research plan instead of ideas. Marketing-page-only ideas are REJECTED. Do not infer a "pain point" from a services page and present it as a project. If your idea could be written without opening their repo, it is too generic: discard it.
 - NO CONFIDENT FILLING. If you didn't verify something, the word "verified" or an unsourced claim is banned. Every factual claim about the company must carry a source that is either a commit/file path or a URL you actually read. "{name} might need..." is not allowed.
 - BUILD VS FIX. Unless I say "audit" or "fix", give me projects I build as a standalone system the company could adopt, not pull requests into their repo. If the only honest idea is a fix to their code, say so explicitly in "weak" and then give me a build-from-scratch idea grounded in the same gap.
-- In the json, "evidence" holds the commits, file paths or bugs you read. For case (b), put "I cannot access their code" and the reason in "no_access", the steps in "research_plan", and leave "ideas" empty.
-
-FIRST, judge the competition for work at {name}: who else applies or sells to them, what strong candidates already show in public, and how open they are to remote people outside their country. Level 1 is easy, 5 is very hard.
+- In the json, "evidence" holds the commits, file paths or bugs you read. For case (b), put "I cannot access their code" and the reason in "no_access", the steps in "research_plan", and leave "ideas" empty."""
+GOOD_IDEA = """FIRST, judge the competition for work at {name}: who else applies or sells to them, what strong candidates already show in public, and how open they are to remote people outside their country. Level 1 is easy, 5 is very hard.
 
 THEN the ideas. Each one:
 - solves a problem {name} really has, shown by a link
@@ -77,7 +79,7 @@ THEN the ideas. Each one:
 - can be checked by a stranger: code they can run, tests that try to break it, numbers
 - "goals" are targets I still have to reach. Do not write them as results
 - "weak" is the strongest reason this idea may not help me get work there
-- is not one of these, which I already have: {have}
+- is not one of the projects I already have{have}
 - Simple, direct English."""
 
 IDEAS_SHAPE = """Answer with ONE json code block in exactly this shape, and nothing after it:
@@ -95,7 +97,7 @@ def rivalry(company, signals, sources):
 
 
 def ideas_request(company, facts, rivals, have):
-    rules = IDEAS.replace("{name}", short(company["name"], 80)).replace("{website}", company["website"] or company["name"]).replace("{have}", "; ".join(short(t.split(":")[0], 30) for t in have) or "none")
+    rules = IDEAS.replace("{honesty}", HONESTY).replace("{good}", GOOD_IDEA).replace("{name}", short(company["name"], 80)).replace("{website}", company["website"] or company["name"]).replace("{have}", ": " + "; ".join(short(t.split(":")[0], 30) for t in have) if have else "")
     return f"{rules}\n\n{notes(company['name'], facts | rivals)}\n\n{IDEAS_SHAPE}"
 
 

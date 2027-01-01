@@ -18,7 +18,7 @@
 </style>
 {% macro mark(x) %}{% if x.logo %}<img class="logo" src="/logo/{{ x.id }}?v={{ x.logo }}" alt="">{% else %}<span class="logo" aria-hidden="true">{{ x.name[:1]|upper }}</span>{% endif %}{% endmacro %}
 {% macro proof(some) %}{% for u in some %}<a href="{{ u|safe_url }}" rel="noreferrer" target="_blank" onclick="event.stopPropagation()">{{ u.split('/')[2]|replace('www.','') }}</a>{{ ', ' if not loop.last }}{% endfor %}{% endmacro %}
-{% include "back.html" %}<header class="top"><div class="cvtop">{{ claude(30) }}{% if c %}<h1>{{ c.name }}</h1>{{ mark(c) }}<a href="/ideas">Change</a>{% else %}<h1>Ideas from Claude</h1><a href="/projects">Projects</a>{% endif %}</div></header>
+{% include "back.html" %}<header class="top"><div class="cvtop">{{ claude(30) }}{% if c %}<h1>{{ c.name }}</h1>{{ mark(c) }}<a href="/ideas">Change</a>{% else %}<h1>Ideas from Claude</h1><a href="/connect">Connect Claude</a>{% endif %}</div></header>
 {% if not c %}
 <h2 class="say">Which company are the ideas for?</h2>
 <form class="seek" action="/ideas"><input type="search" name="q" value="{{ q }}" placeholder="Company name or website" aria-label="Company name or website" autofocus><button>Search</button></form>
