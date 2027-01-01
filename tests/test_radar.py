@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -397,7 +398,30 @@ class RadarTest(unittest.TestCase):
         http = self.site()
         self.assertIn("StarPay", http.get("/?q=card+payments").text)
         page = http.get("/company/1").text
-        self.assertLess(page.index("Takes card payments"), page.index("Your notes"))
+        self.assertLess(page.index("Takes card payments"), page.index("Write a note"))
+
+    def test_job_rows(self):
+        row = lambda detail, title="Dev": web.job_row({"value": title, "detail": detail, "source_url": "https://acme.io/jobs"})
+        for detail, want in (("San Mateo, California / Remote · $90K - $130K · 3+ years", ("San Mateo, California", "$90K - $130K", "3+ years", True)),
+                             ("CO / MX / Remote (CO; MX) · $35K - $40K · Any (new grads ok)", ("CO, MX", "$35K - $40K", "", True)),
+                             ("Remote (US)", ("US", "", "", True)), ("Remote (remote)", ("", "", "", True)), ("United States - Remote", ("United States", "", "", True)),
+                             ("Denver · posted 2026-12-01", ("Denver, posted 2026-12-01", "", "", False)), ("", ("", "", "", False)), (None, ("", "", "", False))):
+            self.assertEqual(tuple(row(detail)[k] for k in ("place", "pay", "needs", "remote")), want, detail)
+
+    def test_company_page_sections(self):
+        self.add()
+        http = self.site()
+        page = http.get("/company/1").text
+        self.assertNotIn('id="tab-plan"', page)  # not studied yet
+        for kind, topic, text in (("fact", "What they do", "Makes anvils"), ("fact", "Hard requirement", "Strong arms"), ("fact", "The work", "Forge <i>steel</i>"),
+                                  ("proposal", "First move", "Send a hammer"), ("proposal", "What to learn", "Heat, metal, and patience.")):
+            self.con.execute("INSERT INTO findings(company_id,kind,topic,text,created_at) VALUES(1,%s,%s,%s,'2026-12-28')", (kind, topic, text))
+        self.con.commit()
+        page = http.get("/company/1").text
+        self.assertTrue(all(x in page for x in ('<p class="big">Forge &lt;i&gt;steel', "<b>Hard requirement:</b> Strong arms", "<li>Patience</li>", "Send a hammer")), page)
+        ids = re.findall(r'\sid="([^"]+)"', page)
+        self.assertEqual(len(ids), len(set(ids)), ids)  # two parts with one name open and close each other
+        self.assertTrue(set(re.findall(r'aria-controls="([^"]+)"', page)) <= set(ids))
 
     def test_cv_written_by_claude(self):
         self.add()

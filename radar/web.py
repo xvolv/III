@@ -137,6 +137,37 @@ def index(request: Request, q: str = "", source: str = "", hiring: str = "", rem
         prev=link(page - 1) if page > 1 else None, next=link(page + 1) if page < last else None))
 
 
+LIMITS = re.compile(r"limit|requirement|nationality|place of work|time zone", re.I)
+
+
+def job_row(s):
+    """A job's detail is one line, "place · pay · years". Only the parts that are really there are shown."""
+    job = dict(title=s["value"], url=s["source_url"], place=[], pay="", needs="", remote="remote" in f"{s['value']} {s['detail']}".lower())
+    for part in filter(None, (x.strip() for x in (s["detail"] or "").split(" · "))):
+        if not job["pay"] and re.search(r"[$€£]\s?\d|\d\s?(USD|EUR|GBP|ETB)", part):
+            job["pay"] = part
+        elif not job["needs"] and re.search(r"\d\+? years", part):
+            job["needs"] = part
+        elif not part.lower().startswith("any"):  # "Any" is the years they ask for: none
+            spots = part.split(" / ")
+            spots = [x for x in spots if not x.lower().startswith("remote")] or spots  # the page says Remote itself
+            job["place"] += [x for x in (re.sub(r"\bremote\b", "", y, flags=re.I).strip(" -,;:()") for y in spots) if x]
+    return job | {"place": ", ".join(dict.fromkeys(job["place"]))}
+
+
+def the_plan(findings):
+    """The start of the company page: their main need in big letters, what to do about it, and what stands in the way."""
+    facts, todo = findings.get("fact", []), {x["topic"]: x["text"] for x in findings.get("proposal", [])}
+    if not todo:
+        return None
+    rest = [x for x in facts if x["topic"] != "What they do" and not LIMITS.search(x["topic"])]
+    learn = todo.pop("What to learn", "")
+    parts = re.split(r", (?:and )?", learn.rstrip("."))
+    return dict(need=next((x for x in rest if x["topic"] == "What they need"), rest[0] if rest else facts[0] if facts else None), todo=todo, learn=learn,
+                skills=[x[:1].upper() + x[1:] for x in parts] if len(parts) > 1 and ". " not in learn else [],
+                limits=[x for k in ("fact", "observation") for x in findings.get(k, []) if LIMITS.search(x["topic"])], guesses=findings.get("hypothesis", []))
+
+
 @app.get("/company/{cid}")
 def company(request: Request, cid: int):
     with database() as con, con.pipeline():
@@ -178,7 +209,7 @@ def company(request: Request, cid: int):
             contacts.append((kind, "mailto:" + url if kind == "email" else url, re.sub(r"^https?://(www\.)?", "", url)))
     cv = cv.fetchone()
     return templates.TemplateResponse(request, "company.html", dict(
-        contacts=contacts, cv=cv,
+        contacts=contacts, cv=cv, plan=the_plan(findings), jobs=sorted(map(job_row, signals.get("job", [])), key=lambda j: not j["remote"]),
         c=c, signals=signals, findings=findings, sources=sources, pages=pages, logo=logo, also=also, statuses=db.STATUSES))
 
 

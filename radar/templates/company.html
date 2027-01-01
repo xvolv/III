@@ -33,21 +33,28 @@ main{padding-top:0}
 @media(max-width:700px){.rail{right:0;width:44px;border-right:0;box-shadow:0 2px 10px rgba(0,0,0,.22)}.rail.open{width:264px}.rail button{height:var(--bar,46px);transition:height .4s cubic-bezier(.3,1,.4,1)}.rail.open button{height:46px}
 .rail .fold{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .4s cubic-bezier(.3,1,.4,1),visibility .4s}.rail.open .fold{grid-template-rows:1fr;visibility:visible}}
 @media(prefers-reduced-motion:reduce){.rail,.rail *{transition:none!important}}
-.state{border:0;margin:22px 0 0;padding:0}
-.state legend{padding:0;margin-bottom:8px;font-weight:700;font-size:17px}
-.state>div{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid #ccc;border-width:1px 0 0 1px}
+.desk{display:grid;grid-template:auto 1fr/252px minmax(0,1fr);margin:40px 0 0;border:1px solid #111}
+.desk [role=tab]{display:flex;align-items:center;gap:13px;width:100%;padding:16px 18px;border:0;border-bottom:1px solid #ddd;border-radius:0;background:#fff;color:#111;font-size:16.5px;font-weight:600;text-align:left;white-space:nowrap;cursor:pointer}.desk [role=tab]:hover{color:#e00000}.desk [role=tab] small{margin-left:auto;font-size:15px;font-weight:400}.desk [role=tab][aria-selected=true]{background:#e00000;color:#fff}.desk [role=tab]:focus-visible{outline:2px solid #111;outline-offset:-4px}
+.panes{grid-area:1/2/3/3;min-width:0;padding:30px 36px;border-left:1px solid #111}.panes h3{margin:0 0 8px;font-size:17px;color:#e00000}.panes *+h3{margin-top:28px}.panes ul{margin:0;padding:0;list-style:none}.panes li{padding:7px 0;border-bottom:1px solid #ddd}.panes p{margin:0}
+.lead{color:#e00000;font-size:17px;font-weight:600}.panes .big{max-width:38ch;margin:5px 0 26px;font-size:clamp(23px,2.5vw,34px);font-weight:700;line-height:1.17;letter-spacing:-.035em}.panes .less{max-width:44ch;font-size:clamp(20px,2vw,26px)}
+.do{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}.do>div{padding:0 26px;background:repeating-linear-gradient(#999 0 9px,transparent 9px 14px) 0 0/1px 100% no-repeat}.do>div:first-child{padding-left:0;background:none}.do>div:last-child{padding-right:0}.do h3{margin-top:0!important}
+.cta{display:inline-block;margin-top:14px;padding:10px 18px;background:#111;color:#fff;font-weight:600;text-decoration:none}.cta:hover{background:#e00000}
+.why{color:#555}.do+.why{margin-top:28px}.panes .why{padding:13px 0;border-top:1px solid #ddd}.why b{color:#111}
+.job{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) 130px 82px;gap:4px 18px;align-items:baseline;padding:11px 0;border-bottom:1px solid #ddd;color:#555;font-size:15px;text-decoration:none}.job:first-child{padding-top:0}.job b{color:#111;font-size:16px}.job em{color:#e00000;font-style:normal;font-weight:600}.job:hover b{color:#e00000}.more summary{padding:13px 0;cursor:pointer;color:#c00000;font-weight:600}
+.fact{display:grid;grid-template-columns:130px minmax(0,1.1fr) minmax(0,1fr);gap:4px 26px;align-items:baseline;padding:13px 0;border-bottom:1px solid #ddd;color:#111;text-decoration:none}.fact:first-child{padding-top:0}.fact span{color:#666;font-size:15px}.fact b{font-size:17.5px;font-weight:600;line-height:1.35}.fact q{color:#555;font-size:14.5px;quotes:"“" "”"}a.fact:hover b{color:#e00000}
+.ways{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:28px 36px}.ways h3{margin:0 0 8px!important}.ways a{color:#111}.ways a:hover{color:#e00000}
+#at-notes:not([hidden]){display:flex;flex-direction:column;align-items:flex-start;height:100%}#at-notes textarea{flex:1;width:100%;min-height:200px;border-radius:0}.keep{margin-top:12px}
+.state{grid-area:2/1;align-self:start;min-width:0;margin:22px 0 0;padding:0;border:0;border-bottom:1px solid #ddd}.state legend{padding:0 18px 8px;font-weight:600}.state legend span{margin-left:6px;color:#666;font-size:14px;font-weight:400}
+.state>div{display:grid;grid-template-columns:repeat(2,1fr);border-top:1px solid #111}
 .state label{position:relative;cursor:pointer}
 .state input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
-.state label span{display:block;padding:7px 4px;text-align:center;font-size:14px;border:1px solid #ccc;border-width:0 1px 1px 0}
+.state label span{display:block;padding:9px 4px;text-align:center;font-size:15px;box-shadow:0 0 0 .5px #ccc}
 .state label:hover span{background:#fff5f5;color:#c00000}
 .state input:checked+span{background:#e00000;color:#fff;font-weight:600}
 .state input:focus-visible+span{outline:2px solid #111;outline-offset:-3px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chips a{padding:3px 10px;border:1px solid #ccc;color:var(--ink);font-size:14px;text-decoration:none}
-.cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
-.cells a{padding:8px 10px;border:1px solid #ccc;color:var(--ink);font-size:14px;line-height:1.4;text-decoration:none}
-.chips a:hover,.cells a:hover{border-color:#e00000;color:#c00000}
-.cells b{display:block}.cells span{color:var(--dim)}
+.chips a:hover{border-color:#e00000;color:#c00000}
 .reads{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;font-size:14px}
 .reads summary{padding:6px 10px;border:1px solid #ccc;cursor:pointer;list-style:none;text-align:center}
 .reads summary::-webkit-details-marker{display:none}
@@ -79,17 +86,13 @@ main{padding-top:0}
 .items a:hover{background:#fff5f5}
 .items b{display:block;font-size:17px;margin-bottom:4px}
 .items span{color:#555;font-size:14px;line-height:1.5}
-.panels ul{padding:0;list-style:none}
-.panels li{padding:8px 0;border-bottom:1px solid var(--line)}
-.panels li a:not(.small){text-decoration:none}
-.panels li a:not(.small):hover{color:#e00000;text-decoration:underline}
-.panels a.small{color:var(--dim)}
-.panels textarea,.keep{border-radius:0}
-.keep{background:#e00000;border-color:#e00000;color:#fff;font-weight:600;padding:7px 18px}
+.keep{border-radius:0;background:#e00000;border-color:#e00000;color:#fff;font-weight:600;padding:7px 18px}
 .keep:hover{background:#b80000;border-color:#b80000}
 @media(max-width:900px){.hero{grid-template-columns:auto minmax(0,1fr)}.hero .logo{width:60px;height:60px;padding:6px}.links,.links.few{grid-column:1/-1;margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}}
 @media(max-width:700px){.hero{gap:8px 10px;padding:10px 0;margin-bottom:20px}.hero .logo{width:40px;height:40px;padding:3px;font-size:20px}.hero h1{font-size:20px}.hero p{-webkit-line-clamp:1;margin-top:1px;font-size:13px}.hero p.small{display:none}
 .links,.links.few{display:flex;margin:0;overflow-x:auto;scrollbar-width:none}.links::-webkit-scrollbar{display:none}.links li{flex:none;max-width:210px}}
+@media(max-width:900px){.desk{display:flex;flex-direction:column;margin-top:28px}.desk .tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-bottom:1px solid #111}.desk [role=tab]{gap:7px;padding:11px 9px;font-size:14.5px;box-shadow:0 0 0 .5px #ddd;border:0}.desk [role=tab] svg{width:18px}.panes{order:1;padding:20px 16px;border:0}.state{order:2;align-self:stretch;margin:0;border:0;border-top:1px solid #111}.state legend{float:left;width:100%;padding:12px 16px 8px}.state>div{clear:both}.state>div{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:700px){.do{grid-auto-flow:row;gap:20px}.do>div{padding:0;background:none}.job{display:flex;flex-wrap:wrap;gap:1px 12px;font-size:14px}.job b{flex:0 0 100%}.job span:empty{display:none}.fact{grid-template-columns:1fr;gap:3px}.ways{gap:22px}}
 @media(max-height:480px){.hero{position:static}}
 </style>
 {% include "back.html" %}
@@ -136,44 +139,55 @@ toggle.addEventListener("click",()=>show(!rail.classList.contains("open"),true))
 document.addEventListener("click",e=>{if(!wide.matches&&!rail.contains(e.target))show(false)});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&rail.classList.contains("open")){show(false,true);toggle.focus()}});
 }</script>
-{% macro signal_lists(kinds) %}{% for k,t in kinds %}{% if signals[k] %}<h2>{{ t }}{% if signals[k]|length > 5 %} <span class="dim small">{{ signals[k]|length }}</span>{% endif %}</h2><ul class="scroll">
-{% for s in signals[k] %}<li>{% if s.value.startswith('https://') %}<a href="{{ s.value }}" rel="noreferrer">{{ s.value|replace('https://www.','')|replace('https://','') }}</a>{% else %}{{ s.value }}{% endif %} <span class="dim">{{ s.detail }}</span> <a class="small" href="{{ s.source_url|safe_url }}" rel="noreferrer">source</a></li>{% endfor %}</ul>{% endif %}{% endfor %}{% endmacro %}
-{% macro pages_read() %}<h2>Pages read</h2>{% if c.scan_error %}<p>Last scan failed: {{ c.scan_error }}</p>{% endif %}
-{% if pages %}<div class="reads">{% endif %}{% for p in pages %}<details><summary title="{{ p.title or p.url }}">{{ p.kind|capitalize }}</summary><b>{{ p.title or p.url }}</b> <span class="dim small">read {{ p.fetched_at[:10] }}</span><br><a href="{{ p.url|safe_url }}" rel="noreferrer">{{ p.url }}</a><pre class="scroll">{{ p.text }}</pre></details>{% else %}<p class="dim">Website not read yet.</p>{% endfor %}{% if pages %}</div>{% endif %}{% endmacro %}
-<div class="grid panels">
-<section>
-<h2>Your notes</h2>
-<form method="post" id="mine"><textarea name="notes" aria-label="Notes" placeholder="Your notes">{{ c.notes }}</textarea>
-<button class="keep">Save notes</button>
-<fieldset class="state"><legend>Where you are with them <span id="saved" class="dim small" role="status"></span></legend><div>
-{% for s, hint in (('new','Not looked at yet'),('interesting','Moves near the top of your list'),('studied','Study is done, first in your list'),('contacted','You wrote to them'),('replied','They answered'),('skip','Hidden from your list')) %}<label title="{{ hint }}"><input type="radio" name="status" value="{{ s }}" {{ 'checked' if c.status==s }}><span>{{ s|capitalize }}</span></label>{% endfor %}
-</div></fieldset></form>
-{{ signal_lists((('email','Other email addresses'),('linkedin','Other LinkedIn pages'),('x','Other X accounts'),('github','Other GitHub accounts they link to'),('community','Other community links'))) }}
-{% if signals.person %}<h2>People</h2><div class="cells">{% for s in signals.person %}<a href="{{ s.source_url|safe_url }}" rel="noreferrer"><b>{{ s.value }}</b><span>{{ s.detail }}</span></a>{% endfor %}</div>{% endif %}
-<h2>Found in</h2><div class="chips">{% for s in sources %}<a href="{{ s.url|safe_url }}" rel="noreferrer" title="Last seen {{ s.seen_at[:10] }}">{{ s.source|source }}{% if s.name and sources|selectattr('source','equalto',s.source)|list|length > 1 %}: {{ s.name }}{% endif %}</a>{% endfor %}</div>
-{% for s in sources if s.excerpt %}<details class="said"><summary>What {{ s.source|source }} says</summary><pre class="scroll">{{ s.excerpt }}</pre></details>{% endfor %}
-</section>
-<section>
-{% for k,t in (('fact','Verified facts'),('observation','Observations'),('hypothesis','Hypotheses (not confirmed)'),('proposal','What you could build or offer')) %}{% if findings[k] %}<h2>{{ t }}</h2>
-{% for x in findings[k] %}<div class="row"><strong>{{ x.topic }}</strong>: {{ x.text }}{% if x.quote %}<blockquote>“{{ x.quote }}”</blockquote>{% endif %}{% if x.source_url %}<a class="small" href="{{ x.source_url|safe_url }}" rel="noreferrer">source</a> <span class="dim small">checked {{ x.created_at[:10] }}</span>{% endif %}</div>{% endfor %}{% endif %}{% endfor %}
-{% if not findings %}{{ pages_read() }}{% endif %}
-</section>
-<section>
-{{ signal_lists((('job','Open jobs'),('ats','Job board'))) }}
-{% if signals.website_tech %}<h2>Detected on their website</h2><div class="chips">{% for s in signals.website_tech %}<a href="{{ s.source_url|safe_url }}" rel="noreferrer">{{ s.value }}</a>{% endfor %}</div>{% endif %}
-{% if findings %}{{ pages_read() }}{% elif not (signals.job or signals.ats or signals.website_tech) %}<h2>Open jobs</h2><p class="dim">None found{{ '' if c.scanned_at else ' yet. Website not read' }}.</p>{% endif %}
-</section>
-</div>
+{% set marks = {
+'plan': '<path d="M4 20 14 10M12 4l8 8-3 3-8-8z"/>', 'jobs': '<path d="M3 8h18v12H3zM8 8V4h8v4M3 13h18"/>', 'facts': '<path d="M4 4h16v16H4zM8 9h8M8 13h8M8 17h4"/>',
+'people': '<path d="M3 5h18v14H3zM3 6l9 7 9-7"/>', 'pages': '<path d="M6 3h9l4 4v14H6zM14 3v5h5"/>', 'notes': '<path d="M4 20h4L20 8l-4-4L4 16z"/>'} %}
+{% set others = (('person','People'),('email','Other email addresses'),('linkedin','Other LinkedIn pages'),('x','Other X accounts'),('github','Other GitHub accounts'),('community','Other community links')) %}
+{% set reach = namespace(n=0) %}{% for k, t in others %}{% set reach.n = reach.n + signals[k]|length %}{% endfor %}
+{% set facts = (findings.fact or []) + (findings.observation or []) %}
+{% set tabs = [('plan','The plan','') if plan, ('jobs','Open jobs',jobs|length), ('facts','Facts and proof',facts|length) if facts, ('people','People and email',reach.n) if reach.n, ('pages','Pages read',pages|length), ('notes','Notes','')]|select|list %}
+{% set first = 'plan' if plan else 'jobs' if jobs else 'facts' if facts else 'people' if reach.n else 'pages' %}
+<form method="post" id="mine"></form>
+<section class="desk" aria-label="About {{ c.name }}">
+<div class="tabs" role="tablist" aria-label="Show">{% for k, t, n in tabs %}<button type="button" role="tab" id="tab-{{ k }}" aria-controls="at-{{ k }}" aria-selected="{{ 'true' if k == first else 'false' }}"{% if k != first %} tabindex="-1"{% endif %}><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">{{ marks[k]|safe }}</svg><span>{{ t }}</span>{% if n != '' %}<small>{{ n }}</small>{% endif %}</button>{% endfor %}</div>
+<fieldset class="state"><legend>Status <span id="saved" role="status"></span></legend><div>
+{% for s, hint in (('new','Not looked at yet'),('interesting','Near the top of the list'),('studied','Study is done, first in the list'),('contacted','Message sent'),('replied','They answered'),('skip','Hidden from the list')) %}<label title="{{ hint }}"><input type="radio" name="status" value="{{ s }}" form="mine" {{ 'checked' if c.status==s }}><span>{{ s|capitalize }}</span></label>{% endfor %}
+</div></fieldset>
+<div class="panes">
+{% if plan %}<div role="tabpanel" id="at-plan" aria-labelledby="tab-plan">
+{% if plan.need %}<p class="lead">{{ plan.need.topic }}</p><p class="big{{ ' less' if plan.need.text|length > 95 }}">{{ plan.need.text }}</p>{% endif %}
+<div class="do">{% for topic, text in plan.todo.items()|sort(attribute='0', reverse=true) %}<div><h3>{{ {'What to build':'Build this'}.get(topic, topic) }}</h3><p>{{ text }}</p>{% if topic == 'First move' and cv %}<a class="cta" href="/cv?for={{ c.key|urlencode }}&amp;view=message">Write to them</a>{% endif %}</div>{% endfor %}
+{% if plan.learn %}<div><h3>Learn</h3>{% if plan.skills %}<ul>{% for x in plan.skills %}<li>{{ x }}</li>{% endfor %}</ul>{% else %}<p>{{ plan.learn }}</p>{% endif %}</div>{% endif %}</div>
+{% for x in plan.limits %}<p class="why"><b>{{ x.topic }}:</b> {{ x.text }}</p>{% endfor %}{% for x in plan.guesses %}<p class="why"><b>Not proved yet:</b> {{ x.text }}</p>{% endfor %}
+</div>{% endif %}
+<div role="tabpanel" id="at-jobs" aria-labelledby="tab-jobs">
+{% macro rows(some) %}{% for j in some %}<a class="job" href="{{ j.url|safe_url }}" target="_blank" rel="noreferrer"><b>{{ j.title }}</b><span>{% if j.remote %}<em>Remote</em>{{ ' · ' if j.place }}{% endif %}{{ j.place }}</span><span>{{ j.pay }}</span><span>{{ j.needs }}</span></a>{% endfor %}{% endmacro %}
+{{ rows(jobs[:20]) }}{% if jobs|length > 20 %}<details class="more"><summary>Show all {{ jobs|length }} jobs</summary>{{ rows(jobs[20:]) }}</details>{% endif %}
+{% if not jobs %}<p class="dim">{{ 'No open jobs found on their website.' if c.scanned_at else 'Their website has not been read yet.' }}</p>{% endif %}
+{% for s in signals.ats %}<p class="why"><b>Job board:</b> <a href="{{ (s.value if s.value.startswith('https://') else s.source_url)|safe_url }}" target="_blank" rel="noreferrer">{{ s.value|replace('https://','') }}</a></p>{% endfor %}</div>
+{% if facts %}<div role="tabpanel" id="at-facts" aria-labelledby="tab-facts">{% for x in facts %}<{{ 'a' if x.source_url else 'div' }} class="fact"{% if x.source_url %} href="{{ x.source_url|safe_url }}" target="_blank" rel="noreferrer" title="Open the source, checked {{ x.created_at[:10] }}"{% endif %}><span>{{ x.topic }}</span><b>{{ x.text }}</b>{% if x.quote %}<q>{{ x.quote }}</q>{% endif %}</{{ 'a' if x.source_url else 'div' }}>{% endfor %}</div>{% endif %}
+{% if reach.n %}<div role="tabpanel" id="at-people" aria-labelledby="tab-people"><div class="ways">{% for k, t in others if signals[k] %}<div><h3>{{ t }}</h3><ul>{% for s in signals[k] %}<li>{% if k == 'email' %}<a href="mailto:{{ s.value }}">{{ s.value }}</a>{% else %}<a href="{{ (s.value if s.value.startswith('https://') else s.source_url)|safe_url }}" target="_blank" rel="noreferrer">{{ s.value|replace('https://www.','')|replace('https://','') }}</a>{% endif %}{% if s.detail %} <span class="dim">{{ s.detail }}</span>{% endif %}</li>{% endfor %}</ul></div>{% endfor %}</div></div>{% endif %}
+<div role="tabpanel" id="at-pages" aria-labelledby="tab-pages">{% if c.scan_error %}<p>Last scan failed: {{ c.scan_error }}</p>{% endif %}
+{% if pages %}<div class="reads">{% for p in pages %}<details><summary title="{{ p.title or p.url }}">{{ p.kind|capitalize }}</summary><b>{{ p.title or p.url }}</b> <span class="dim small">read {{ p.fetched_at[:10] }}</span><br><a href="{{ p.url|safe_url }}" rel="noreferrer">{{ p.url }}</a><pre class="scroll">{{ p.text }}</pre></details>{% endfor %}</div>{% else %}<p class="dim">Website not read yet.</p>{% endif %}
+{% if signals.website_tech %}<h3>Detected on their website</h3><div class="chips">{% for s in signals.website_tech %}<a href="{{ s.source_url|safe_url }}" rel="noreferrer">{{ s.value }}</a>{% endfor %}</div>{% endif %}
+<h3>Found in</h3><div class="chips">{% for s in sources %}<a href="{{ s.url|safe_url }}" rel="noreferrer" title="Last seen {{ s.seen_at[:10] }}">{{ s.source|source }}{% if s.name and sources|selectattr('source','equalto',s.source)|list|length > 1 %}: {{ s.name }}{% endif %}</a>{% endfor %}</div>
+{% for s in sources if s.excerpt %}<details class="said"><summary>What {{ s.source|source }} says</summary><pre class="scroll">{{ s.excerpt }}</pre></details>{% endfor %}</div>
+<div role="tabpanel" id="at-notes" aria-labelledby="tab-notes"><textarea name="notes" form="mine" aria-label="Notes" placeholder="Write a note">{{ c.notes }}</textarea><button class="keep" form="mine">Save</button></div>
+</div></section>
 <script>
-const mine=document.getElementById("mine"),saved=document.getElementById("saved");
-mine.addEventListener("change",async e=>{
-  if(e.target.name!=="status")return;
+const mine=document.getElementById("mine"),saved=document.getElementById("saved"),tabs=[...document.querySelectorAll(".desk [role=tab]")];
+const open_=t=>tabs.forEach(x=>{const on=x===t;x.setAttribute("aria-selected",on);x.tabIndex=on?0:-1;document.getElementById(x.getAttribute("aria-controls")).hidden=!on});
+open_(tabs.find(t=>t.getAttribute("aria-selected")==="true"));
+tabs.forEach((t,i)=>{t.onclick=()=>open_(t);t.onkeydown=e=>{const d={ArrowDown:1,ArrowRight:1,ArrowUp:-1,ArrowLeft:-1}[e.key];if(!d)return;e.preventDefault();const n=tabs[(i+d+tabs.length)%tabs.length];open_(n);n.focus()}});
+const keep=async()=>{
   saved.textContent="Saving…";
   try{
     const r=await fetch(location.pathname,{method:"POST",body:new URLSearchParams(new FormData(mine))});
     if(!r.ok||r.url.endsWith("/login"))throw 0;
     saved.textContent="Saved";
   }catch{saved.textContent="Not saved. Reload the page and try again."}
-});
+};
+document.querySelectorAll(".desk [name=status]").forEach(x=>x.addEventListener("change",keep));
+mine.addEventListener("submit",e=>{e.preventDefault();keep()});
 </script>
 {% endblock %}
