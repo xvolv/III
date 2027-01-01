@@ -6,7 +6,6 @@ data
 tests
 __pycache__
 inv.md
-drill_01.py
 master.py
 update-radar.bat
 shot
